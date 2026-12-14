@@ -1,0 +1,6 @@
+# Keep line endings consistent (LF in the repo) even when editing on Windows
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.mp3 binary
+*.wav binary
