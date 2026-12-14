@@ -64,6 +64,10 @@ export function renderRoom(state: RoomState, selfId: string): void {
     li.append(createEl("span", { className: "player-name", text: player.nickname }));
 
     const badges = createEl("span", { className: "badges" });
+    const { phase, drawerId } = state.game;
+    if (player.id === drawerId && (phase === "choosing" || phase === "drawing")) {
+      badges.append(createEl("span", { className: "badge drawing", text: "Drawing" }));
+    }
     if (player.isHost) badges.append(createEl("span", { className: "badge host", text: "Host" }));
     if (player.id === selfId) badges.append(createEl("span", { className: "badge", text: "You" }));
     li.append(badges);

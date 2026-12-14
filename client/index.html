@@ -64,11 +64,27 @@
           </aside>
 
           <div class="board-panel">
-            <div class="board-frame">
-              <canvas id="board" aria-label="Drawing canvas"></canvas>
+            <div class="card game-bar">
+              <span id="round-label" class="round-label"></span>
+              <div id="word-display" class="word-display" aria-live="polite"></div>
+              <div id="timer" class="timer" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="13" r="8" />
+                  <path d="M12 9v4l2.5 2.5M9.5 2.5h5" />
+                </svg>
+                <span id="timer-label" aria-label="Seconds left"></span>
+              </div>
+              <div class="timer-track"><span id="timer-bar"></span></div>
             </div>
 
-            <div class="card toolbar" role="toolbar" aria-label="Drawing tools">
+            <div class="board-frame">
+              <canvas id="board" aria-label="Drawing canvas"></canvas>
+              <div id="board-overlay" class="board-overlay" hidden>
+                <div id="overlay-content" class="overlay-content"></div>
+              </div>
+            </div>
+
+            <div id="toolbar" class="card toolbar" role="toolbar" aria-label="Drawing tools">
               <div id="palette" class="palette"></div>
               <label class="custom-color" title="Custom colour">
                 <input id="custom-color" type="color" aria-label="Custom colour" />

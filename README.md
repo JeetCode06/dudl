@@ -36,6 +36,7 @@ Open http://localhost:5173.
 | Script | What it does |
 | --- | --- |
 | `npm run dev` | Server with auto-restart + Vite dev server |
+| `npm test` | Runs the server's unit tests (game engine, word list) |
 | `npm run typecheck` | Type-checks server and client |
 | `npm run build` | Production builds (`server/dist`, `client/dist`) |
 | `npm start -w server` | Runs the built server |

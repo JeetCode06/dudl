@@ -1,12 +1,12 @@
 import { createServer } from "node:http";
 import { Server } from "socket.io";
 import { config } from "./config";
+import { broadcastRoom } from "./handlers/context";
 import { registerDrawHandlers } from "./handlers/draw";
+import { registerGameHandlers } from "./handlers/game";
 import { registerRoomHandlers } from "./handlers/room";
 import { RoomManager } from "./rooms";
 import type { GameServer } from "./types";
-
-const rooms = new RoomManager();
 
 const httpServer = createServer((req, res) => {
   if (req.url === "/health") {
@@ -23,10 +23,27 @@ const io: GameServer = new Server(httpServer, {
   maxHttpBufferSize: 64 * 1024,
 });
 
+// Each room's game reaches the network only through these hooks.
+const rooms: RoomManager = new RoomManager((code) => ({
+  onStateChanged() {
+    const room = rooms.get(code);
+    if (room) broadcastRoom(io, rooms, room);
+  },
+  onSecret(playerId, secret) {
+    const socketId = rooms.get(code)?.players.get(playerId)?.socketId;
+    if (socketId) io.to(socketId).emit("game:secret", secret);
+  },
+  onCanvasCleared() {
+    rooms.get(code)?.canvas.clear();
+    io.to(code).emit("draw:clear");
+  },
+}));
+
 io.on("connection", (socket) => {
   console.log(`[connect]    ${socket.id}`);
   registerRoomHandlers(io, socket, rooms);
   registerDrawHandlers(io, socket, rooms);
+  registerGameHandlers(io, socket, rooms);
   socket.on("disconnect", (reason) => {
     console.log(`[disconnect] ${socket.id} (${reason})`);
   });

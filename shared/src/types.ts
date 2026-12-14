@@ -1,3 +1,5 @@
+import type { GameState } from "./game";
+
 /** Player data that is safe to send to every client in the room. */
 export interface PlayerPublic {
   id: string;
@@ -11,6 +13,7 @@ export interface RoomState {
   code: string;
   hostId: string;
   players: PlayerPublic[];
+  game: GameState;
 }
 
 /** Standard acknowledgement shape for request/response events. */

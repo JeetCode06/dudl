@@ -6,6 +6,7 @@ import {
   type RoomState,
 } from "@dudl/shared";
 import { CanvasState } from "./canvas";
+import { Game, type GameHooks } from "./game/game";
 
 export interface Player {
   id: string;
@@ -21,14 +22,20 @@ export interface Room {
   /** Keyed by player id. Map preserves insertion order, which is join order. */
   players: Map<string, Player>;
   canvas: CanvasState;
+  game: Game;
   createdAt: number;
 }
 
 export type JoinResult = { ok: true; room: Room; player: Player } | { ok: false; error: string };
 
+/** Creates the hooks a room's game uses to reach the network layer. */
+export type GameHooksFactory = (roomCode: string) => GameHooks;
+
 /** In-memory registry of all active rooms. Single source of truth for room membership. */
 export class RoomManager {
   private readonly rooms = new Map<string, Room>();
+
+  constructor(private readonly createHooks: GameHooksFactory) {}
 
   get(code: string): Room | undefined {
     return this.rooms.get(code);
@@ -40,14 +47,17 @@ export class RoomManager {
 
   create(socketId: string, nickname: string): { room: Room; player: Player } {
     const player = this.createPlayer(socketId, nickname);
+    const code = this.generateCode();
+    const players = new Map([[player.id, player]]);
     const room: Room = {
-      code: this.generateCode(),
+      code,
       hostId: player.id,
-      players: new Map([[player.id, player]]),
+      players,
       canvas: new CanvasState(),
+      game: new Game(players, this.createHooks(code)),
       createdAt: Date.now(),
     };
-    this.rooms.set(room.code, room);
+    this.rooms.set(code, room);
     return { room, player };
   }
 
@@ -63,6 +73,7 @@ export class RoomManager {
 
     const player = this.createPlayer(socketId, nickname);
     room.players.set(player.id, player);
+    room.game.playerJoined(player.id);
     return { ok: true, room, player };
   }
 
@@ -78,6 +89,7 @@ export class RoomManager {
     room.players.delete(playerId);
 
     if (room.players.size === 0) {
+      room.game.dispose();
       this.rooms.delete(code);
       return undefined;
     }
@@ -86,12 +98,13 @@ export class RoomManager {
       const nextHost = room.players.values().next().value;
       if (nextHost) room.hostId = nextHost.id;
     }
+    room.game.playerLeft(playerId);
     return room;
   }
 
-  /** Whether a player may draw. Any member may draw until turn-based play is implemented. */
+  /** Only the current drawer may draw, and only during the drawing phase. */
   canDraw(room: Room, playerId: string): boolean {
-    return room.players.has(playerId);
+    return room.game.canDraw(playerId);
   }
 
   toState(room: Room): RoomState {
@@ -104,6 +117,7 @@ export class RoomManager {
         score: p.score,
         isHost: p.id === room.hostId,
       })),
+      game: room.game.toState(),
     };
   }
 

@@ -8,6 +8,7 @@ import {
 import type { RoomManager } from "../rooms";
 import type { GameServer, GameSocket } from "../types";
 import { getField } from "../validation/payload";
+import { broadcastRoom } from "./context";
 import { safe } from "./safe";
 
 export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: RoomManager): void {
@@ -21,7 +22,7 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
     socket.data.playerId = undefined;
 
     const room = rooms.leave(roomCode, playerId);
-    if (room) io.to(roomCode).emit("room:state", rooms.toState(room));
+    if (room) broadcastRoom(io, rooms, room);
   }
 
   socket.on(

@@ -1,4 +1,5 @@
 import type { Stroke } from "./drawing";
+import type { GameSecret } from "./game";
 import type { AckResult, RoomState } from "./types";
 
 /**
@@ -26,6 +27,9 @@ export interface ServerToClientEvents {
   "draw:start": (stroke: Stroke) => void;
   "draw:points": (batch: StrokePoints) => void;
   "draw:clear": () => void;
+
+  /** Word choices or the chosen word, sent only to the current drawer. */
+  "game:secret": (secret: GameSecret) => void;
 }
 
 export interface ClientToServerEvents {
@@ -36,6 +40,13 @@ export interface ClientToServerEvents {
   "draw:start": (stroke: Stroke) => void;
   "draw:points": (batch: StrokePoints) => void;
   "draw:clear": () => void;
+
+  /** Host only. */
+  "game:start": (ack: (result: AckResult) => void) => void;
+  /** Drawer only, during the choosing phase. Index into the offered words. */
+  "game:chooseWord": (index: number) => void;
+  /** Host only, after the game has ended. */
+  "game:returnToLobby": () => void;
 }
 
 /** Per-socket data stored on the server (socket.data). */

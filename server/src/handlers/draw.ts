@@ -1,6 +1,7 @@
 import type { Room, RoomManager } from "../rooms";
 import type { GameServer, GameSocket } from "../types";
 import { parseStroke, parseStrokePoints } from "../validation/drawing";
+import { currentRoom } from "./context";
 import { safe } from "./safe";
 
 /**
@@ -9,13 +10,10 @@ import { safe } from "./safe";
  * broadcast because it has already rendered the stroke locally.
  */
 export function registerDrawHandlers(_io: GameServer, socket: GameSocket, rooms: RoomManager): void {
-  /** Returns the sender's room if they are allowed to draw in it. */
+  /** Returns the sender's room if they are allowed to draw in it right now. */
   function drawableRoom(): { room: Room; playerId: string } | null {
-    const { roomCode, playerId } = socket.data;
-    if (!roomCode || !playerId) return null;
-    const room = rooms.get(roomCode);
-    if (!room || !rooms.canDraw(room, playerId)) return null;
-    return { room, playerId };
+    const ctx = currentRoom(socket, rooms);
+    return ctx && rooms.canDraw(ctx.room, ctx.playerId) ? ctx : null;
   }
 
   socket.on(

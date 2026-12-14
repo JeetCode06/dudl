@@ -5,6 +5,7 @@ import {
   ROOM_CODE_RULES,
   normalizeNickname,
   normalizeRoomCode,
+  type GameSecret,
   type JoinedRoomAck,
   type RoomState,
 } from "@dudl/shared";
@@ -14,6 +15,7 @@ import { byId } from "./dom";
 import { socket } from "./socket";
 import { loadNickname, saveNickname } from "./storage";
 import { setConnectionState } from "./views/connection";
+import { bindGame, renderGame, resetGameView, setGameError } from "./views/game";
 import {
   bindLobby,
   hideLobby,
@@ -28,7 +30,9 @@ import { bindToolbar } from "./views/toolbar";
 
 interface Session {
   playerId: string;
-  roomCode: string;
+  state: RoomState;
+  /** Private information for the current drawer (word choices or the word). */
+  secret: GameSecret | null;
 }
 
 let session: Session | null = null;
@@ -44,17 +48,28 @@ function setRoomInUrl(code: string | null): void {
   history.replaceState(null, "", url);
 }
 
+/** Re-renders everything that depends on room or game state. */
+function render(): void {
+  if (!session) return;
+  const { state, playerId, secret } = session;
+  renderRoom(state, playerId);
+  renderGame(state, playerId, secret);
+  board.setEnabled(state.game.phase === "drawing" && state.game.drawerId === playerId);
+}
+
 function enterRoom(playerId: string, state: RoomState): void {
-  session = { playerId, roomCode: state.code };
+  session = { playerId, state, secret: null };
   setRoomInUrl(state.code);
   hideLobby();
   showRoom(state, playerId);
+  render();
 }
 
 function exitRoom(message?: string): void {
   session = null;
   setRoomInUrl(null);
   board.clear();
+  resetGameView();
   hideRoom();
   showLobby(message);
 }
@@ -98,6 +113,23 @@ bindRoom({
   },
 });
 
+bindGame({
+  onStart() {
+    socket.timeout(ACK_TIMEOUT_MS).emit("game:start", (err, result) => {
+      if (err) setGameError("The server did not respond. Please try again.");
+      else if (!result.ok) setGameError(result.error);
+      else return;
+      render();
+    });
+  },
+  onChooseWord(index) {
+    socket.emit("game:chooseWord", index);
+  },
+  onReturnToLobby() {
+    socket.emit("game:returnToLobby");
+  },
+});
+
 socket.on("connect", () => {
   setConnectionState("connected");
   setLobbyOnline(true);
@@ -115,7 +147,15 @@ socket.on("connect_error", () => {
 });
 
 socket.on("room:state", (state) => {
-  if (session && state.code === session.roomCode) renderRoom(state, session.playerId);
+  if (!session || state.code !== session.state.code) return;
+  session.state = state;
+  render();
+});
+
+socket.on("game:secret", (secret) => {
+  if (!session) return;
+  session.secret = secret;
+  render();
 });
 
 // Initial view: prefill from saved nickname and ?room= invite link.
