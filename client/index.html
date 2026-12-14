@@ -12,7 +12,7 @@
     </header>
 
     <main class="container">
-      <section id="lobby-view" class="card" aria-labelledby="lobby-title">
+      <section id="lobby-view" class="card lobby" aria-labelledby="lobby-title">
         <h1 id="lobby-title">Draw, guess, win.</h1>
         <form id="lobby-form" class="stack" novalidate>
           <label class="field">
@@ -44,8 +44,8 @@
         </form>
       </section>
 
-      <section id="room-view" class="card" aria-labelledby="room-title" hidden>
-        <div class="room-header">
+      <section id="room-view" class="room" aria-labelledby="room-title" hidden>
+        <div class="card room-bar">
           <div>
             <p class="eyebrow">Room code</p>
             <h1 id="room-title" class="room-code"></h1>
@@ -54,11 +54,52 @@
             <button id="copy-link-button" type="button" class="button">Copy invite link</button>
             <button id="leave-button" type="button" class="button danger">Leave</button>
           </div>
+          <input id="invite-fallback" class="invite-fallback" readonly hidden aria-label="Invite link" />
         </div>
-        <input id="invite-fallback" class="invite-fallback" readonly hidden aria-label="Invite link" />
 
-        <h2 class="section-title">Players <span id="player-count" class="muted"></span></h2>
-        <ul id="player-list" class="player-list"></ul>
+        <div class="game-layout">
+          <aside class="card players-panel" aria-labelledby="players-title">
+            <h2 id="players-title" class="section-title">Players <span id="player-count" class="muted"></span></h2>
+            <ul id="player-list" class="player-list"></ul>
+          </aside>
+
+          <div class="board-panel">
+            <div class="board-frame">
+              <canvas id="board" aria-label="Drawing canvas"></canvas>
+            </div>
+
+            <div class="card toolbar" role="toolbar" aria-label="Drawing tools">
+              <div id="palette" class="palette"></div>
+              <label class="custom-color" title="Custom colour">
+                <input id="custom-color" type="color" aria-label="Custom colour" />
+              </label>
+
+              <div class="toolbar-group">
+                <div id="brush-sizes" class="sizes"></div>
+              </div>
+
+              <div class="toolbar-group">
+                <button id="tool-brush" type="button" class="icon-button" title="Brush" aria-label="Brush">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L11 15.8 8.2 13z" />
+                    <path d="M7.1 14.1c-2 0-3.4 1.5-3.6 3.4-.2 1.6-.9 2.8-2 3.5 3.1.7 6.6.2 8.3-1.8a3.4 3.4 0 0 0-2.7-5.1z" />
+                  </svg>
+                </button>
+                <button id="tool-eraser" type="button" class="icon-button" title="Eraser" aria-label="Eraser">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M8.5 20 3.4 14.9a2 2 0 0 1 0-2.8l8.7-8.7a2 2 0 0 1 2.8 0l5.7 5.7a2 2 0 0 1 0 2.8L12.7 20z" />
+                    <path d="M8 9.9 14.1 16M8.5 20H21" />
+                  </svg>
+                </button>
+                <button id="clear-canvas" type="button" class="icon-button" title="Clear canvas" aria-label="Clear canvas">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 6h18M8 6V4h8v2M5.5 6l1 14h11l1-14M10 10.5v6M14 10.5v6" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
 

@@ -8,6 +8,8 @@ import {
   type JoinedRoomAck,
   type RoomState,
 } from "@dudl/shared";
+import { DrawingBoard } from "./canvas/board";
+import { byId } from "./dom";
 import { socket } from "./socket";
 import { loadNickname, saveNickname } from "./storage";
 import { setConnectionState } from "./views/connection";
@@ -21,6 +23,7 @@ import {
   showLobby,
 } from "./views/lobby";
 import { bindRoom, hideRoom, renderRoom, showRoom } from "./views/room";
+import { bindToolbar } from "./views/toolbar";
 
 interface Session {
   playerId: string;
@@ -28,6 +31,9 @@ interface Session {
 }
 
 let session: Session | null = null;
+
+const board = new DrawingBoard(byId<HTMLCanvasElement>("board"));
+bindToolbar(board);
 
 function setRoomInUrl(code: string | null): void {
   const url = new URL(window.location.href);
@@ -46,6 +52,7 @@ function enterRoom(playerId: string, state: RoomState): void {
 function exitRoom(message?: string): void {
   session = null;
   setRoomInUrl(null);
+  board.clear();
   hideRoom();
   showLobby(message);
 }
