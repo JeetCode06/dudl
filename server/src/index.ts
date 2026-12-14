@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { Server } from "socket.io";
 import { config } from "./config";
+import { registerDrawHandlers } from "./handlers/draw";
 import { registerRoomHandlers } from "./handlers/room";
 import { RoomManager } from "./rooms";
 import type { GameServer } from "./types";
@@ -25,6 +26,7 @@ const io: GameServer = new Server(httpServer, {
 io.on("connection", (socket) => {
   console.log(`[connect]    ${socket.id}`);
   registerRoomHandlers(io, socket, rooms);
+  registerDrawHandlers(io, socket, rooms);
   socket.on("disconnect", (reason) => {
     console.log(`[disconnect] ${socket.id} (${reason})`);
   });

@@ -5,6 +5,7 @@ import {
   ROOM_CODE_LENGTH,
   type RoomState,
 } from "@dudl/shared";
+import { CanvasState } from "./canvas";
 
 export interface Player {
   id: string;
@@ -19,6 +20,7 @@ export interface Room {
   hostId: string;
   /** Keyed by player id. Map preserves insertion order, which is join order. */
   players: Map<string, Player>;
+  canvas: CanvasState;
   createdAt: number;
 }
 
@@ -42,6 +44,7 @@ export class RoomManager {
       code: this.generateCode(),
       hostId: player.id,
       players: new Map([[player.id, player]]),
+      canvas: new CanvasState(),
       createdAt: Date.now(),
     };
     this.rooms.set(room.code, room);
@@ -84,6 +87,11 @@ export class RoomManager {
       if (nextHost) room.hostId = nextHost.id;
     }
     return room;
+  }
+
+  /** Whether a player may draw. Any member may draw until turn-based play is implemented. */
+  canDraw(room: Room, playerId: string): boolean {
+    return room.players.has(playerId);
   }
 
   toState(room: Room): RoomState {

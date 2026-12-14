@@ -7,11 +7,8 @@ import {
 } from "@dudl/shared";
 import type { RoomManager } from "../rooms";
 import type { GameServer, GameSocket } from "../types";
+import { getField } from "../validation/payload";
 import { safe } from "./safe";
-
-function field(payload: unknown, key: string): unknown {
-  return typeof payload === "object" && payload !== null ? (payload as Record<string, unknown>)[key] : undefined;
-}
 
 export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: RoomManager): void {
   /** Removes this socket's player from its current room and notifies remaining members. */
@@ -33,7 +30,7 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
       if (typeof ack !== "function") return;
       const reply = ack as (result: JoinedRoomAck) => void;
 
-      const nickname = normalizeNickname(field(payload, "nickname"));
+      const nickname = normalizeNickname(getField(payload, "nickname"));
       if (!nickname) return reply({ ok: false, error: NICKNAME_RULES });
 
       leaveCurrentRoom();
@@ -44,6 +41,7 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
       socket.data.playerId = player.id;
 
       reply({ ok: true, playerId: player.id, state: rooms.toState(room) });
+      socket.emit("draw:sync", room.canvas.snapshot());
     }),
   );
 
@@ -53,9 +51,9 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
       if (typeof ack !== "function") return;
       const reply = ack as (result: JoinedRoomAck) => void;
 
-      const nickname = normalizeNickname(field(payload, "nickname"));
+      const nickname = normalizeNickname(getField(payload, "nickname"));
       if (!nickname) return reply({ ok: false, error: NICKNAME_RULES });
-      const code = normalizeRoomCode(field(payload, "code"));
+      const code = normalizeRoomCode(getField(payload, "code"));
       if (!code) return reply({ ok: false, error: ROOM_CODE_RULES });
 
       // Already a member of this room: return the current state unchanged.
@@ -78,6 +76,7 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
 
       const state = rooms.toState(result.room);
       reply({ ok: true, playerId: result.player.id, state });
+      socket.emit("draw:sync", result.room.canvas.snapshot());
       socket.to(code).emit("room:state", state);
     }),
   );

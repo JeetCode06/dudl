@@ -72,7 +72,7 @@ export function bindToolbar(board: DrawingBoard): void {
   customColor.addEventListener("input", () => selectColor(customColor.value));
   brushButton.addEventListener("click", () => selectTool("brush"));
   eraserButton.addEventListener("click", () => selectTool("eraser"));
-  clearButton.addEventListener("click", () => board.clear());
+  clearButton.addEventListener("click", () => board.clearAndNotify());
 
   sync();
 }

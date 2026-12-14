@@ -9,6 +9,7 @@ import {
   type RoomState,
 } from "@dudl/shared";
 import { DrawingBoard } from "./canvas/board";
+import { syncBoardWithServer } from "./canvas/sync";
 import { byId } from "./dom";
 import { socket } from "./socket";
 import { loadNickname, saveNickname } from "./storage";
@@ -34,6 +35,7 @@ let session: Session | null = null;
 
 const board = new DrawingBoard(byId<HTMLCanvasElement>("board"));
 bindToolbar(board);
+syncBoardWithServer(board, socket);
 
 function setRoomInUrl(code: string | null): void {
   const url = new URL(window.location.href);

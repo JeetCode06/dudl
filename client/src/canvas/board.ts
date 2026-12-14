@@ -16,6 +16,14 @@ export interface ToolSettings {
   size: number;
 }
 
+/** Notified about changes made by the local user (not about remote updates). */
+export interface BoardListener {
+  onStrokeStart(stroke: Stroke): void;
+  onStrokePoints(id: string, points: number[]): void;
+  onStrokeEnd(id: string): void;
+  onClear(): void;
+}
+
 /** Minimum distance (logical units) between recorded points. Filters jitter and reduces data. */
 const MIN_POINT_DISTANCE = 1.5;
 
@@ -26,6 +34,8 @@ const MIN_POINT_DISTANCE = 1.5;
 export class DrawingBoard {
   private readonly ctx: CanvasRenderingContext2D;
   private strokes: Stroke[] = [];
+  private readonly byId = new Map<string, Stroke>();
+  private listener: BoardListener | null = null;
   private active: { stroke: Stroke; pointerId: number } | null = null;
   private settings: ToolSettings = { tool: "brush", color: DEFAULT_COLOR, size: DEFAULT_BRUSH_SIZE };
   private enabled = true;
@@ -42,6 +52,10 @@ export class DrawingBoard {
 
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
+  }
+
+  setListener(listener: BoardListener | null): void {
+    this.listener = listener;
   }
 
   // Settings
@@ -74,10 +88,45 @@ export class DrawingBoard {
     return this.strokes;
   }
 
+  /** Clears the canvas without notifying the listener (used for remote clears and resets). */
   clear(): void {
     this.finishActiveStroke();
     this.strokes = [];
+    this.byId.clear();
     this.redraw();
+  }
+
+  /** Clears the canvas as a user action and notifies the listener. */
+  clearAndNotify(): void {
+    this.clear();
+    this.listener?.onClear();
+  }
+
+  /** Replaces the whole drawing, e.g. with the server's snapshot on joining a room. */
+  loadStrokes(strokes: readonly Stroke[]): void {
+    this.finishActiveStroke();
+    this.strokes = strokes.map((s) => ({ ...s, points: [...s.points] }));
+    this.byId.clear();
+    for (const stroke of this.strokes) this.byId.set(stroke.id, stroke);
+    this.redraw();
+  }
+
+  // Remote updates
+
+  applyRemoteStroke(stroke: Stroke): void {
+    if (this.byId.has(stroke.id)) return;
+    const copy: Stroke = { ...stroke, points: [...stroke.points] };
+    this.strokes.push(copy);
+    this.byId.set(copy.id, copy);
+    drawStroke(this.ctx, copy);
+  }
+
+  applyRemotePoints(id: string, points: readonly number[]): void {
+    const stroke = this.byId.get(id);
+    if (!stroke) return;
+    const from = stroke.points.length / 2;
+    stroke.points.push(...points);
+    drawStroke(this.ctx, stroke, from);
   }
 
   /** Repaints every stroke. Used after resizing or replacing the stroke list. */
@@ -159,8 +208,10 @@ export class DrawingBoard {
     const { tool, color, size } = this.settings;
     const stroke: Stroke = { id: createId(), tool, color, size, points: [x, y] };
     this.strokes.push(stroke);
+    this.byId.set(stroke.id, stroke);
     this.active = { stroke, pointerId };
     drawStroke(this.ctx, stroke);
+    this.listener?.onStrokeStart({ ...stroke, points: [x, y] });
   }
 
   private addPoint(x: number, y: number): void {
@@ -181,9 +232,13 @@ export class DrawingBoard {
 
     pts.push(x, y);
     drawStroke(this.ctx, stroke, pts.length / 2 - 1);
+    this.listener?.onStrokePoints(stroke.id, [x, y]);
   }
 
   private finishActiveStroke(): void {
+    if (!this.active) return;
+    const { id } = this.active.stroke;
     this.active = null;
+    this.listener?.onStrokeEnd(id);
   }
 }

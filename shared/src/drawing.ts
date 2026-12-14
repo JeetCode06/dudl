@@ -12,6 +12,17 @@ export const DEFAULT_BRUSH_SIZE = BRUSH_SIZES[1];
 /** Long strokes are split into segments of at most this many points. */
 export const MAX_STROKE_POINTS = 500;
 
+/** Clients buffer new points and send them at most this often. */
+export const POINT_BATCH_INTERVAL_MS = 40;
+/** Maximum points in a single draw:points message. */
+export const MAX_POINTS_PER_BATCH = 128;
+
+/** Per-room limits that bound server memory use. */
+export const MAX_CANVAS_STROKES = 5000;
+export const MAX_CANVAS_POINTS = 100_000;
+
+export const STROKE_ID_PATTERN = /^[a-z0-9]{6,40}$/i;
+
 export const PALETTE = [
   { name: "Black", hex: "#000000" },
   { name: "Dark grey", hex: "#4b5563" },
