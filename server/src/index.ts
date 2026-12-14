@@ -1,38 +1,30 @@
 import { createServer } from "node:http";
 import { Server } from "socket.io";
-import type { ClientToServerEvents, ServerToClientEvents } from "@dudl/shared";
 import { config } from "./config";
+import { registerRoomHandlers } from "./handlers/room";
+import { RoomManager } from "./rooms";
+import type { GameServer } from "./types";
 
-// Plain Node HTTP server. Socket.IO attaches to it, so HTTP routes and
-// WebSockets share one port. /health lets hosting platforms check we're alive.
+const rooms = new RoomManager();
+
 const httpServer = createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ ok: true, uptime: process.uptime() }));
+    res.end(JSON.stringify({ ok: true, uptime: process.uptime(), rooms: rooms.size }));
     return;
   }
   res.writeHead(404);
   res.end();
 });
 
-const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
+const io: GameServer = new Server(httpServer, {
   cors: { origin: config.clientOrigins },
+  maxHttpBufferSize: 64 * 1024,
 });
 
 io.on("connection", (socket) => {
   console.log(`[connect]    ${socket.id}`);
-
-  socket.emit("server:hello", {
-    message: "Connected to the dudl server",
-    serverTime: Date.now(),
-  });
-
-  socket.on("client:ping", (ack) => {
-    // Never trust the client: it could send anything instead of a callback.
-    if (typeof ack !== "function") return;
-    ack({ serverTime: Date.now() });
-  });
-
+  registerRoomHandlers(io, socket, rooms);
   socket.on("disconnect", (reason) => {
     console.log(`[disconnect] ${socket.id} (${reason})`);
   });

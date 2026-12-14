@@ -2,8 +2,6 @@
 
 A real-time multiplayer drawing and guessing game: one player draws a secret word, everyone else races to guess it in chat. Built for the GDSC NIT Calicut web development induction (Problem 5).
 
-> Work in progress. See [`docs/DEVLOG.md`](docs/DEVLOG.md) for the build log and design decisions.
-
 ## Stack
 
 | Part | Tech | Why |
@@ -19,7 +17,7 @@ dudl/
 ├── shared/   # socket event types + constants used by both sides
 ├── server/   # game server (source of truth for all game state)
 ├── client/   # browser app (canvas, chat, lobby UI)
-└── docs/     # devlog, event reference, scoring formula
+└── docs/     # design notes and event reference
 ```
 
 ## Running locally

@@ -1,0 +1,10 @@
+export const NICKNAME_MAX_LENGTH = 20;
+
+export const ROOM_CODE_LENGTH = 6;
+/** Excludes visually ambiguous characters (0/O, 1/I/L). */
+export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+export const MAX_PLAYERS_PER_ROOM = 12;
+
+/** Milliseconds a client waits for a server acknowledgement. */
+export const ACK_TIMEOUT_MS = 5000;

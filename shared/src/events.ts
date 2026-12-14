@@ -1,25 +1,28 @@
+import type { AckResult, RoomState } from "./types";
+
 /**
- * The socket event contract between client and server.
+ * Socket event contract. Both Server and Socket are parameterised with these
+ * interfaces, so event names and payloads are type-checked on each side.
+ * Payloads are still validated at runtime on the server.
  *
- * Socket.IO lets us pass these interfaces as generics:
- *   server: new Server<ClientToServerEvents, ServerToClientEvents>()
- *   client: io() as Socket<ServerToClientEvents, ClientToServerEvents>
- * After that, emitting an unknown event or the wrong payload shape is a
- * compile error on BOTH sides. Every new event gets added here first.
- *
- * Naming convention: "<domain>:<action>", e.g. "room:join", "draw:stroke".
- *
- * Remember: types only exist at compile time. A malicious client can still
- * send anything, so the server must validate every payload at runtime.
+ * Naming: "<domain>:<action>".
  */
 
-/** Events the server sends to clients. */
+export type JoinedRoomAck = AckResult<{ playerId: string; state: RoomState }>;
+
 export interface ServerToClientEvents {
-  "server:hello": (payload: { message: string; serverTime: number }) => void;
+  /** Full room snapshot, sent whenever membership or host changes. */
+  "room:state": (state: RoomState) => void;
 }
 
-/** Events clients send to the server. */
 export interface ClientToServerEvents {
-  /** Health check with an acknowledgement callback (measures round-trip time). */
-  "client:ping": (ack: (payload: { serverTime: number }) => void) => void;
+  "room:create": (payload: { nickname: string }, ack: (result: JoinedRoomAck) => void) => void;
+  "room:join": (payload: { nickname: string; code: string }, ack: (result: JoinedRoomAck) => void) => void;
+  "room:leave": () => void;
+}
+
+/** Per-socket data stored on the server (socket.data). */
+export interface SocketData {
+  playerId?: string;
+  roomCode?: string;
 }

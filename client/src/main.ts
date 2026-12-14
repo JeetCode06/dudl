@@ -1,46 +1,119 @@
 import "./style.css";
+import {
+  ACK_TIMEOUT_MS,
+  NICKNAME_RULES,
+  ROOM_CODE_RULES,
+  normalizeNickname,
+  normalizeRoomCode,
+  type JoinedRoomAck,
+  type RoomState,
+} from "@dudl/shared";
 import { socket } from "./socket";
+import { loadNickname, saveNickname } from "./storage";
+import { setConnectionState } from "./views/connection";
+import {
+  bindLobby,
+  hideLobby,
+  prefillLobby,
+  setLobbyBusy,
+  setLobbyError,
+  setLobbyOnline,
+  showLobby,
+} from "./views/lobby";
+import { bindRoom, hideRoom, renderRoom, showRoom } from "./views/room";
 
-function $<T extends HTMLElement>(selector: string): T {
-  const el = document.querySelector<T>(selector);
-  if (!el) throw new Error(`Missing element: ${selector}`);
-  return el;
+interface Session {
+  playerId: string;
+  roomCode: string;
 }
 
-const statusEl = $<HTMLSpanElement>("#status");
-const pingBtn = $<HTMLButtonElement>("#ping");
-const logEl = $<HTMLPreElement>("#log");
+let session: Session | null = null;
 
-function log(line: string) {
-  logEl.textContent = `${new Date().toLocaleTimeString()}  ${line}\n${logEl.textContent ?? ""}`;
+function setRoomInUrl(code: string | null): void {
+  const url = new URL(window.location.href);
+  if (code) url.searchParams.set("room", code);
+  else url.searchParams.delete("room");
+  history.replaceState(null, "", url);
 }
 
-function setStatus(state: "connecting" | "connected" | "disconnected", text: string) {
-  statusEl.dataset.state = state;
-  statusEl.textContent = text;
-  pingBtn.disabled = state !== "connected";
+function enterRoom(playerId: string, state: RoomState): void {
+  session = { playerId, roomCode: state.code };
+  setRoomInUrl(state.code);
+  hideLobby();
+  showRoom(state, playerId);
 }
+
+function exitRoom(message?: string): void {
+  session = null;
+  setRoomInUrl(null);
+  hideRoom();
+  showLobby(message);
+}
+
+/** Shared handling for create/join acknowledgements. */
+function handleJoinAck(err: Error | null, result: JoinedRoomAck | undefined): void {
+  setLobbyBusy(false);
+  if (err || !result) return setLobbyError("The server did not respond. Please try again.");
+  if (!result.ok) return setLobbyError(result.error);
+  enterRoom(result.playerId, result.state);
+}
+
+bindLobby({
+  onCreate(rawNickname) {
+    const nickname = normalizeNickname(rawNickname);
+    if (!nickname) return setLobbyError(NICKNAME_RULES);
+
+    saveNickname(nickname);
+    setLobbyError(null);
+    setLobbyBusy(true);
+    socket.timeout(ACK_TIMEOUT_MS).emit("room:create", { nickname }, handleJoinAck);
+  },
+
+  onJoin(rawNickname, rawCode) {
+    const nickname = normalizeNickname(rawNickname);
+    if (!nickname) return setLobbyError(NICKNAME_RULES);
+    const code = normalizeRoomCode(rawCode);
+    if (!code) return setLobbyError(ROOM_CODE_RULES);
+
+    saveNickname(nickname);
+    setLobbyError(null);
+    setLobbyBusy(true);
+    socket.timeout(ACK_TIMEOUT_MS).emit("room:join", { nickname, code }, handleJoinAck);
+  },
+});
+
+bindRoom({
+  onLeave() {
+    socket.emit("room:leave");
+    exitRoom();
+  },
+});
 
 socket.on("connect", () => {
-  setStatus("connected", `connected (${socket.id})`);
+  setConnectionState("connected");
+  setLobbyOnline(true);
 });
 
-socket.on("disconnect", (reason) => {
-  setStatus("disconnected", `disconnected: ${reason}`);
+socket.on("disconnect", () => {
+  setConnectionState("disconnected");
+  setLobbyOnline(false);
+  if (session) exitRoom("Connection to the server was lost.");
 });
 
-socket.on("connect_error", (err) => {
-  setStatus("disconnected", `can't reach server: ${err.message}`);
+socket.on("connect_error", () => {
+  setConnectionState("disconnected");
+  setLobbyOnline(false);
 });
 
-socket.on("server:hello", ({ message }) => {
-  log(`server says: ${message}`);
+socket.on("room:state", (state) => {
+  if (session && state.code === session.roomCode) renderRoom(state, session.playerId);
 });
 
-pingBtn.addEventListener("click", () => {
-  const sentAt = performance.now();
-  socket.emit("client:ping", () => {
-    const rtt = Math.round(performance.now() - sentAt);
-    log(`pong, round trip ${rtt} ms`);
-  });
+// Initial view: prefill from saved nickname and ?room= invite link.
+const params = new URLSearchParams(window.location.search);
+prefillLobby({
+  nickname: loadNickname(),
+  code: normalizeRoomCode(params.get("room")) ?? undefined,
 });
+setLobbyOnline(socket.connected);
+showLobby();

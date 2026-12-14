@@ -1,8 +1,5 @@
 import { defineConfig } from "tsup";
 
-// Bundles the server into dist/index.js for production.
-// @dudl/shared is plain .ts source, so it must be bundled in (noExternal);
-// real npm dependencies (socket.io, dotenv) stay external and load from node_modules.
 export default defineConfig({
   entry: ["src/index.ts"],
   format: ["esm"],
@@ -11,5 +8,6 @@ export default defineConfig({
   outDir: "dist",
   clean: true,
   sourcemap: true,
+  // @dudl/shared ships TypeScript source and must be bundled.
   noExternal: ["@dudl/shared"],
 });

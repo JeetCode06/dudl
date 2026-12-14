@@ -2,13 +2,14 @@ node_modules/
 dist/
 *.log
 
-# secrets / local config (only the .example files are committed)
 .env
 .env.*
 !.env.example
 
-# local database (added in a later step)
 server/data/
+
+# Committed at project completion
+docs/DEVLOG.md
 
 .DS_Store
 Thumbs.db
