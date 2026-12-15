@@ -3,10 +3,13 @@ import {
   DEFAULT_GAME_SETTINGS,
   MIN_PLAYERS_TO_START,
   type ChatMessage,
+  type EditableSettings,
+  type GameOverReason,
   type GamePhase,
   type GameSecret,
   type GameSettings,
   type GameState,
+  type Standing,
   type TurnEndReason,
   type TurnScore,
 } from "@dudl/shared";
@@ -54,7 +57,7 @@ export type GuessOutcome =
  * transitions broadcast through `hooks.onStateChanged`.
  */
 export class Game {
-  readonly settings: GameSettings;
+  private currentSettings: GameSettings;
 
   private phase: GamePhase = "lobby";
   private round = 0;
@@ -69,6 +72,8 @@ export class Game {
   private readonly guesses = new Map<string, number>();
   private lastTurn: { word: string | null; reason: TurnEndReason; scores: TurnScore[] } | null = null;
   private readonly usedWords = new Set<string>();
+  private standings: Standing[] | null = null;
+  private gameOverReason: GameOverReason | null = null;
 
   private deadline: number | null = null;
   private phaseDuration: number | null = null;
@@ -79,10 +84,14 @@ export class Game {
     private readonly hooks: GameHooks,
     settings: Partial<GameSettings> = {},
   ) {
-    this.settings = { ...DEFAULT_GAME_SETTINGS, ...settings };
+    this.currentSettings = { ...DEFAULT_GAME_SETTINGS, ...settings };
   }
 
   // Queries
+
+  get settings(): Readonly<GameSettings> {
+    return this.currentSettings;
+  }
 
   get currentPhase(): GamePhase {
     return this.phase;
@@ -117,6 +126,9 @@ export class Game {
       turnEndReason: revealing ? (this.lastTurn?.reason ?? null) : null,
       guessedIds: showGuesses ? [...this.guesses.keys()] : [],
       turnScores: revealing ? (this.lastTurn?.scores ?? null) : null,
+      standings: this.phase === "gameOver" ? this.standings : null,
+      gameOverReason: this.phase === "gameOver" ? this.gameOverReason : null,
+      settings: { ...this.currentSettings },
       phaseEndsIn: this.deadline === null ? null : Math.max(0, this.deadline - now),
       phaseDuration: this.phaseDuration,
     };
@@ -133,9 +145,18 @@ export class Game {
 
     for (const player of this.players.values()) player.score = 0;
     this.usedWords.clear();
+    this.standings = null;
+    this.gameOverReason = null;
     this.round = 0;
     this.startNextRound();
     return null;
+  }
+
+  /** Changes settings for the next game. Not allowed while a game is running. */
+  updateSettings(changes: Partial<EditableSettings>): boolean {
+    if (this.isRunning) return false;
+    this.currentSettings = { ...this.currentSettings, ...changes };
+    return true;
   }
 
   /** The drawer picks one of the offered words. Returns false if the request is not valid now. */
@@ -178,6 +199,9 @@ export class Game {
     this.phase = "lobby";
     this.round = 0;
     this.lastTurn = null;
+    this.standings = null;
+    this.gameOverReason = null;
+    for (const player of this.players.values()) player.score = 0;
     return true;
   }
 
@@ -192,7 +216,7 @@ export class Game {
     if (!this.isRunning) return;
 
     if (this.players.size < MIN_PLAYERS_TO_START) {
-      this.endGame();
+      this.endGame("notEnoughPlayers");
       return;
     }
     if (playerId === this.drawerId && (this.phase === "choosing" || this.phase === "drawing")) {
@@ -238,7 +262,7 @@ export class Game {
   private startNextRound(): void {
     this.round += 1;
     if (this.round > this.settings.rounds) {
-      this.endGame();
+      this.endGame("completed");
       return;
     }
     this.queue = [...this.players.keys()];
@@ -280,15 +304,18 @@ export class Game {
     if (drawer) this.hooks.onChatMessage(systemMessage(`${drawer.nickname} is drawing now.`));
   }
 
-  private endGame(): void {
+  private endGame(reason: GameOverReason): void {
     this.clearTimer();
     this.phase = "gameOver";
+    this.gameOverReason = reason;
+    this.standings = rankPlayers([...this.players.values()]);
     this.drawerId = null;
     this.word = null;
     this.choices = [];
     this.queue = [];
     this.lastTurn = null;
     this.guesses.clear();
+    this.hooks.onChatMessage(systemMessage(gameOverMessage(this.standings, reason), "success"));
   }
 
   private everyoneGuessed(): boolean {
@@ -322,4 +349,23 @@ export class Game {
     this.deadline = null;
     this.phaseDuration = null;
   }
+}
+
+/** Sorts players by score and assigns competition ranks: tied scores share a rank (1, 1, 3). */
+export function rankPlayers(players: readonly Player[]): Standing[] {
+  const sorted = [...players].sort((a, b) => b.score - a.score);
+  let rank = 0;
+  return sorted.map((player, index) => {
+    // A new rank starts only when the score drops; equal scores keep the previous rank.
+    if (index === 0 || player.score !== sorted[index - 1]!.score) rank = index + 1;
+    return { playerId: player.id, nickname: player.nickname, score: player.score, rank };
+  });
+}
+
+function gameOverMessage(standings: Standing[], reason: GameOverReason): string {
+  if (reason === "notEnoughPlayers") return "Not enough players to continue. Game over!";
+  const winners = standings.filter((s) => s.rank === 1);
+  if (winners.length === 0) return "Game over!";
+  if (winners.length === 1) return `Game over! ${winners[0]!.nickname} wins with ${winners[0]!.score} points.`;
+  return `Game over! It's a tie between ${winners.map((w) => w.nickname).join(" and ")}.`;
 }

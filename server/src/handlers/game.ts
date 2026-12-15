@@ -1,6 +1,7 @@
 import type { AckResult } from "@dudl/shared";
 import type { RoomManager } from "../rooms";
 import type { GameServer, GameSocket } from "../types";
+import { parseSettingsUpdate } from "../validation/settings";
 import { broadcastRoom, currentRoom } from "./context";
 import { safe } from "./safe";
 
@@ -38,6 +39,16 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, rooms: 
       const ctx = currentRoom(socket, rooms);
       if (!ctx || ctx.room.hostId !== ctx.playerId) return;
       if (ctx.room.game.returnToLobby()) broadcastRoom(io, rooms, ctx.room);
+    }),
+  );
+
+  socket.on(
+    "game:updateSettings",
+    safe("game:updateSettings", (payload: unknown) => {
+      const ctx = currentRoom(socket, rooms);
+      if (!ctx || ctx.room.hostId !== ctx.playerId) return;
+      const changes = parseSettingsUpdate(payload);
+      if (changes && ctx.room.game.updateSettings(changes)) broadcastRoom(io, rooms, ctx.room);
     }),
   );
 }

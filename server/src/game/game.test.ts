@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { DEFAULT_GAME_SETTINGS, type ChatMessage, type GameSecret } from "@dudl/shared";
 import type { Player } from "../rooms";
-import { Game } from "./game";
+import { Game, rankPlayers } from "./game";
 import { DEFAULT_WORDS, maskWord, pickWords } from "./words";
 
 const { chooseTimeSec, drawTimeSec, revealTimeSec, rounds } = DEFAULT_GAME_SETTINGS;
@@ -352,6 +352,122 @@ describe("Guessing", () => {
     mock.timers.tick(revealTimeSec * SEC);
     assert.deepEqual(game.toState().guessedIds, []);
     assert.equal(game.toState().drawerId, "bob");
+  });
+});
+
+describe("Settings and game over", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"] }));
+  afterEach(() => mock.timers.reset());
+
+  test("settings can be changed in the lobby but not during a game", () => {
+    const { game } = setup();
+    assert.equal(game.updateSettings({ rounds: 1, drawTimeSec: 30 }), true);
+    assert.deepEqual([game.toState().settings.rounds, game.toState().totalRounds], [1, 1]);
+    game.start();
+    assert.equal(game.updateSettings({ rounds: 5 }), false);
+    assert.equal(game.settings.rounds, 1);
+  });
+
+  test("the chosen draw time is used for the drawing phase and scoring", () => {
+    const { game, secrets } = setup();
+    game.updateSettings({ drawTimeSec: 30 });
+    game.start();
+    game.chooseWord("alice", 0);
+    assert.equal(game.toState().phaseDuration, 30 * SEC);
+    mock.timers.tick(15 * SEC);
+    const secret = lastSecret(secrets).secret;
+    const outcome = game.submitGuess("bob", secret.kind === "word" ? secret.word : "");
+    assert.deepEqual(outcome, { kind: "correct", points: 300 }, "half of 30 s left");
+  });
+
+  test("a one-round game ends with ranked standings and a winner announcement", () => {
+    const { game, players, secrets, messages } = setup(["alice", "bob", "cara"]);
+    game.updateSettings({ rounds: 1 });
+    game.start();
+
+    // alice draws, bob guesses instantly
+    game.chooseWord("alice", 0);
+    let secret = lastSecret(secrets).secret;
+    game.submitGuess("bob", secret.kind === "word" ? secret.word : "");
+    mock.timers.tick(drawTimeSec * SEC);
+    mock.timers.tick(revealTimeSec * SEC);
+    // bob and cara draw; nobody guesses
+    for (let i = 0; i < 2; i++) runFullTurn();
+
+    const state = game.toState();
+    assert.equal(state.phase, "gameOver");
+    assert.equal(state.gameOverReason, "completed");
+    assert.equal(players.get("bob")!.score, 500);
+    assert.deepEqual(
+      state.standings?.map((s) => [s.playerId, s.rank]),
+      [["bob", 1], ["alice", 2], ["cara", 3]],
+    );
+    const last = messages.at(-1);
+    assert.equal(last?.kind === "system" && last.text, "Game over! bob wins with 500 points.");
+  });
+
+  test("tied scores share a rank", () => {
+    const ranked = rankPlayers([
+      { ...player("a"), score: 300 },
+      { ...player("b"), score: 500 },
+      { ...player("c"), score: 300 },
+      { ...player("d"), score: 100 },
+    ]);
+    assert.deepEqual(
+      ranked.map((s) => [s.playerId, s.rank]),
+      [["b", 1], ["a", 2], ["c", 2], ["d", 4]],
+    );
+  });
+
+  test("a tie for first place is announced as a tie", () => {
+    const { game, messages } = setup();
+    game.updateSettings({ rounds: 1 });
+    game.start();
+    runFullTurn();
+    runFullTurn();
+    const last = messages.at(-1);
+    assert.equal(last?.kind === "system" && last.text, "Game over! It's a tie between alice and bob.");
+  });
+
+  test("running out of players ends the game with a reason and standings", () => {
+    const { game, players } = setup();
+    game.start();
+    players.delete("bob");
+    game.playerLeft("bob");
+    const state = game.toState();
+    assert.equal(state.gameOverReason, "notEnoughPlayers");
+    assert.deepEqual(state.standings?.map((s) => s.playerId), ["alice"]);
+  });
+
+  test("play again starts a fresh game straight from game over", () => {
+    const { game, players } = setup();
+    game.updateSettings({ rounds: 1 });
+    game.start();
+    players.get("alice")!.score = 700;
+    runFullTurn();
+    runFullTurn();
+    assert.equal(game.toState().phase, "gameOver");
+
+    assert.equal(game.start(), null);
+    const state = game.toState();
+    assert.equal(state.phase, "choosing");
+    assert.equal(state.round, 1);
+    assert.equal(state.standings, null);
+    assert.equal(players.get("alice")!.score, 0);
+  });
+
+  test("returning to the lobby clears scores and results", () => {
+    const { game, players } = setup();
+    game.updateSettings({ rounds: 1 });
+    game.start();
+    players.get("bob")!.score = 400;
+    runFullTurn();
+    runFullTurn();
+    assert.equal(game.returnToLobby(), true);
+    const state = game.toState();
+    assert.equal(state.phase, "lobby");
+    assert.equal(state.standings, null);
+    assert.equal(players.get("bob")!.score, 0);
   });
 });
 

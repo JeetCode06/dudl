@@ -20,6 +20,23 @@ export const DEFAULT_GAME_SETTINGS: Readonly<GameSettings> = {
 
 export const MIN_PLAYERS_TO_START = 2;
 
+/** Values the host may choose in the lobby. */
+export const ROUND_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 10] as const;
+export const DRAW_TIME_OPTIONS = [30, 45, 60, 80, 100, 120, 150, 180] as const;
+
+/** Settings the host can change before a game. */
+export type EditableSettings = Pick<GameSettings, "rounds" | "drawTimeSec">;
+
+export type GameOverReason = "completed" | "notEnoughPlayers";
+
+/** A player's final position. Tied scores share a rank (1, 1, 3). */
+export interface Standing {
+  playerId: string;
+  nickname: string;
+  score: number;
+  rank: number;
+}
+
 export interface TurnScore {
   playerId: string;
   nickname: string;
@@ -44,6 +61,10 @@ export interface GameState {
   guessedIds: string[];
   /** Points earned in the turn that just ended (reveal phase only), highest first. */
   turnScores: TurnScore[] | null;
+  /** Final results (game over phase only). */
+  standings: Standing[] | null;
+  gameOverReason: GameOverReason | null;
+  settings: GameSettings;
   /** Milliseconds left in the current phase at the moment the state was sent. */
   phaseEndsIn: number | null;
   /** Total length of the current phase in milliseconds. */

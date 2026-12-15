@@ -2,6 +2,18 @@
 
 A real-time multiplayer drawing and guessing game: one player draws a secret word, everyone else races to guess it in chat. Built for the GDSC NIT Calicut web development induction (Problem 5).
 
+## Features
+
+- **Rooms:** create a room or join with a 6-character code or invite link; any number of rooms run independently.
+- **Real-time drawing:** colours, brush sizes, eraser and clear, with mouse or touch. Strokes are sent in 40 ms batches and late joiners receive the drawing so far.
+- **Turns:** every player draws once per round and picks one of three words; everyone else sees only blanks.
+- **Server-run game:** the server owns the word, timer, scores and turn order. The secret word is never sent to guessers.
+- **Guessing chat:** correct guesses are hidden, near misses get a private hint, and players who know the word can only talk to each other. See [`docs/scoring.md`](docs/scoring.md).
+- **Scoring:** earlier guesses earn more; the drawer earns a share based on how many guessed.
+- **Settings and results:** the host chooses rounds and draw time; the game ends with a podium, final standings and a play-again option.
+- **Resilience:** the turn moves on if the drawer leaves, host passes to the next player, and invalid messages are ignored without crashing the server.
+- **Responsive:** three-column layout on desktop, stacked on tablets and phones.
+
 ## Stack
 
 | Part | Tech | Why |

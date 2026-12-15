@@ -486,6 +486,8 @@ input:focus-visible {
   align-items: center;
   gap: 0.75rem;
   max-width: 26rem;
+  max-height: 100%;
+  overflow-y: auto;
   text-align: center;
 }
 
@@ -521,6 +523,148 @@ input:focus-visible {
 .word-choice {
   text-transform: capitalize;
   min-width: 7rem;
+}
+
+/* Lobby settings */
+
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.settings-field select {
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 7.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.settings-summary {
+  font-weight: 600;
+  color: var(--text) !important;
+}
+
+/* Game over */
+
+.winner-title {
+  font-size: 1.8rem !important;
+}
+
+.overlay-actions {
+  justify-content: center;
+}
+
+.podium {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.podium-place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  width: 6.5rem;
+}
+
+.podium-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.podium-place.is-self .podium-name {
+  color: var(--primary);
+}
+
+.podium-score {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.podium-block {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  margin-top: 0.25rem;
+  border-radius: 8px 8px 0 0;
+  font-weight: 800;
+  color: white;
+}
+
+.place-1 .podium-block {
+  height: 5.5rem;
+  background: #eab308;
+  font-size: 1.4rem;
+}
+
+.place-2 .podium-block {
+  height: 4rem;
+  background: #94a3b8;
+}
+
+.place-3 .podium-block {
+  height: 3rem;
+  background: #c2763a;
+}
+
+.standings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: min(18rem, 100%);
+  font-size: 0.92rem;
+}
+
+.standings li {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.2rem 0;
+}
+
+.standings li.is-self {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.standing-rank {
+  min-width: 2rem;
+  color: var(--muted);
+  text-align: left;
+}
+
+.standing-name {
+  flex: 1;
+  text-align: left;
+}
+
+.standing-score {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Toolbar */
@@ -808,5 +952,49 @@ input:focus-visible {
 
   .toolbar[data-hidden="true"] {
     display: none;
+  }
+
+  /* The board is small on phones: keep overlays compact enough to fit. */
+  .overlay-content {
+    gap: 0.4rem;
+    font-size: 0.9rem;
+  }
+
+  .overlay-content h2 {
+    font-size: 1.15rem;
+  }
+
+  .winner-title {
+    font-size: 1.3rem !important;
+  }
+
+  .revealed-word {
+    font-size: 1.4rem !important;
+  }
+
+  .podium-place {
+    width: 5rem;
+  }
+
+  .podium-name,
+  .podium-score {
+    font-size: 0.8rem;
+  }
+
+  .place-1 .podium-block {
+    height: 3.2rem;
+    font-size: 1.1rem;
+  }
+
+  .place-2 .podium-block {
+    height: 2.4rem;
+  }
+
+  .place-3 .podium-block {
+    height: 1.8rem;
+  }
+
+  .turn-scores {
+    max-height: 5.5rem;
   }
 }

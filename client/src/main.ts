@@ -131,6 +131,9 @@ bindGame({
   onReturnToLobby() {
     socket.emit("game:returnToLobby");
   },
+  onUpdateSettings(changes) {
+    socket.emit("game:updateSettings", changes);
+  },
 });
 
 bindChat((text) => socket.emit("chat:send", text));

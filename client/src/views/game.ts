@@ -1,7 +1,11 @@
 import {
+  DRAW_TIME_OPTIONS,
   MIN_PLAYERS_TO_START,
+  ROUND_OPTIONS,
+  type EditableSettings,
   type GameSecret,
   type RoomState,
+  type Standing,
   type TurnEndReason,
   type TurnScore,
 } from "@dudl/shared";
@@ -12,6 +16,7 @@ export interface GameHandlers {
   onStart(): void;
   onChooseWord(index: number): void;
   onReturnToLobby(): void;
+  onUpdateSettings(changes: Partial<EditableSettings>): void;
 }
 
 const roundLabel = byId<HTMLSpanElement>("round-label");
@@ -24,6 +29,9 @@ const countdown = new Countdown(byId("timer"), byId("timer-label"), byId("timer-
 let handlers: GameHandlers | null = null;
 let errorMessage: string | null = null;
 let lastPhaseKey = "";
+let lastOverlayKey = "";
+/** Lobby elements updated in place when only the player count changes. */
+let lobbyStatus: { text: HTMLElement; start: HTMLButtonElement } | null = null;
 
 export function bindGame(gameHandlers: GameHandlers): void {
   handlers = gameHandlers;
@@ -38,6 +46,7 @@ export function resetGameView(): void {
   countdown.stop();
   errorMessage = null;
   lastPhaseKey = "";
+  lastOverlayKey = "";
 }
 
 const END_REASONS: Record<TurnEndReason, (drawer: string) => string> = {
@@ -75,28 +84,46 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
   // Tools are visible only to the drawer while drawing.
   toolbar.dataset.hidden = String(!(isDrawer && game.phase === "drawing"));
 
-  // Overlay
-  const content = renderOverlay();
-  overlay.hidden = content.length === 0;
-  overlayContent.replaceChildren(...content);
+  // Overlay: rebuilt only when what it shows has changed, so open dropdowns and
+  // focused buttons are not replaced by unrelated updates (e.g. a score change).
+  const overlayKey = JSON.stringify({
+    phase: game.phase,
+    turnId: game.turnId,
+    isHost,
+    isDrawer,
+    hostName,
+    drawerName,
+    choices: mySecret?.kind === "choices" ? mySecret.words : null,
+    revealed: game.revealedWord,
+    reason: game.turnEndReason,
+    turnScores: game.turnScores,
+    standings: game.standings,
+    gameOverReason: game.gameOverReason,
+    settings: game.settings,
+    errorMessage,
+    selfId,
+  });
+  if (overlayKey !== lastOverlayKey) {
+    lastOverlayKey = overlayKey;
+    lobbyStatus = null;
+    const content = renderOverlay();
+    overlay.hidden = content.length === 0;
+    overlay.dataset.phase = game.phase;
+    overlayContent.replaceChildren(...content);
+  }
+  if (lobbyStatus) updateLobbyStatus(lobbyStatus, state.players.length);
 
   function renderOverlay(): HTMLElement[] {
     switch (game.phase) {
       case "lobby": {
-        const enough = state.players.length >= MIN_PLAYERS_TO_START;
         const items: HTMLElement[] = [createEl("h2", { text: "Ready to play?" })];
         if (isHost) {
-          items.push(
-            createEl("p", {
-              text: enough
-                ? `${state.players.length} players are here. Start when everyone has joined.`
-                : `Waiting for at least ${MIN_PLAYERS_TO_START} players. Share the invite link.`,
-            }),
-          );
+          const text = createEl("p");
           const start = button("Start game", "button primary", () => handlers?.onStart());
-          start.disabled = !enough;
-          items.push(start);
+          lobbyStatus = { text, start };
+          items.push(renderSettingsForm(state), text, start);
         } else {
+          items.push(createEl("p", { className: "settings-summary", text: settingsSummary(state) }));
           items.push(createEl("p", { text: `Waiting for ${hostName} to start the game.` }));
         }
         return withError(items);
@@ -124,18 +151,136 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
         return items;
       }
 
-      case "gameOver": {
-        const items: HTMLElement[] = [createEl("h2", { text: "Game over" })];
-        if (isHost) items.push(button("Back to lobby", "button primary", () => handlers?.onReturnToLobby()));
-        else items.push(createEl("p", { text: `Waiting for ${hostName} to continue.` }));
-        return items;
-      }
+      case "gameOver":
+        return withError(renderGameOver(game.standings ?? [], game.gameOverReason, selfId, isHost, hostName));
 
       case "drawing":
         return [];
     }
   }
 }
+
+// Lobby
+
+function updateLobbyStatus(status: { text: HTMLElement; start: HTMLButtonElement }, playerCount: number): void {
+  const enough = playerCount >= MIN_PLAYERS_TO_START;
+  status.text.textContent = enough
+    ? `${playerCount} players are here. Start when everyone has joined.`
+    : `Waiting for at least ${MIN_PLAYERS_TO_START} players. Share the invite link.`;
+  status.start.disabled = !enough;
+}
+
+function settingsSummary(state: RoomState): string {
+  const { rounds, drawTimeSec } = state.game.settings;
+  return `${rounds} ${rounds === 1 ? "round" : "rounds"} · ${drawTimeSec} seconds to draw`;
+}
+
+function renderSettingsForm(state: RoomState): HTMLElement {
+  const { rounds, drawTimeSec } = state.game.settings;
+  const form = createEl("div", { className: "settings" });
+  form.append(
+    selectField("Rounds", ROUND_OPTIONS, rounds, String, (value) => handlers?.onUpdateSettings({ rounds: value })),
+    selectField("Draw time", DRAW_TIME_OPTIONS, drawTimeSec, (v) => `${v} s`, (value) =>
+      handlers?.onUpdateSettings({ drawTimeSec: value }),
+    ),
+  );
+  return form;
+}
+
+function selectField<T extends number>(
+  label: string,
+  options: readonly T[],
+  current: number,
+  format: (value: T) => string,
+  onChange: (value: T) => void,
+): HTMLElement {
+  const wrapper = createEl("label", { className: "settings-field" });
+  const select = createEl("select");
+  for (const value of options) {
+    const option = createEl("option", { text: format(value) });
+    option.value = String(value);
+    option.selected = value === current;
+    select.append(option);
+  }
+  select.addEventListener("change", () => onChange(Number(select.value) as T));
+  wrapper.append(createEl("span", { text: label }), select);
+  return wrapper;
+}
+
+// Game over
+
+function renderGameOver(
+  standings: Standing[],
+  reason: string | null,
+  selfId: string,
+  isHost: boolean,
+  hostName: string,
+): HTMLElement[] {
+  const winners = standings.filter((s) => s.rank === 1);
+  const title =
+    reason === "notEnoughPlayers"
+      ? "Not enough players"
+      : winners.length === 1
+        ? `${winners[0]!.nickname} wins!`
+        : winners.length > 1
+          ? "It's a tie!"
+          : "Game over";
+
+  const items: HTMLElement[] = [
+    createEl("p", { className: "overlay-eyebrow", text: "Game over" }),
+    createEl("h2", { className: "winner-title", text: title }),
+  ];
+
+  if (standings.length > 0) items.push(renderPodium(standings.slice(0, 3), selfId));
+  if (standings.length > 3) items.push(renderStandingsList(standings.slice(3), selfId));
+
+  if (isHost) {
+    const actions = createEl("div", { className: "row overlay-actions" });
+    actions.append(
+      button("Play again", "button primary", () => handlers?.onStart()),
+      button("Change settings", "button", () => handlers?.onReturnToLobby()),
+    );
+    items.push(actions);
+  } else {
+    items.push(createEl("p", { text: `Waiting for ${hostName} to start a new game.` }));
+  }
+  return items;
+}
+
+/** Top three, displayed in podium order: 2nd, 1st, 3rd. */
+function renderPodium(top: Standing[], selfId: string): HTMLElement {
+  const podium = createEl("ol", { className: "podium" });
+  const order = [1, 0, 2];
+  for (const index of order) {
+    const standing = top[index];
+    if (!standing) continue;
+    const place = createEl("li", { className: `podium-place place-${index + 1}` });
+    if (standing.playerId === selfId) place.classList.add("is-self");
+    place.append(
+      createEl("span", { className: "podium-name", text: standing.nickname }),
+      createEl("span", { className: "podium-score", text: `${standing.score} pts` }),
+      createEl("span", { className: "podium-block", text: `#${standing.rank}` }),
+    );
+    podium.append(place);
+  }
+  return podium;
+}
+
+function renderStandingsList(rest: Standing[], selfId: string): HTMLElement {
+  const list = createEl("ol", { className: "standings" });
+  for (const standing of rest) {
+    const li = createEl("li", { className: standing.playerId === selfId ? "is-self" : "" });
+    li.append(
+      createEl("span", { className: "standing-rank", text: `#${standing.rank}` }),
+      createEl("span", { className: "standing-name", text: standing.nickname }),
+      createEl("span", { className: "standing-score", text: `${standing.score} pts` }),
+    );
+    list.append(li);
+  }
+  return list;
+}
+
+// Game bar
 
 function renderWord(
   state: RoomState,
@@ -202,6 +347,8 @@ function renderTurnScores(scores: TurnScore[], drawerId: string | null): HTMLEle
   }
   return list;
 }
+
+// Helpers
 
 function button(text: string, className: string, onClick: () => void): HTMLButtonElement {
   const el = createEl("button", { className, text });

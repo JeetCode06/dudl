@@ -1,6 +1,6 @@
 import type { ChatMessage } from "./chat";
 import type { Stroke } from "./drawing";
-import type { GameSecret } from "./game";
+import type { EditableSettings, GameSecret } from "./game";
 import type { AckResult, RoomState } from "./types";
 
 /**
@@ -50,6 +50,8 @@ export interface ClientToServerEvents {
   "game:chooseWord": (index: number) => void;
   /** Host only, after the game has ended. */
   "game:returnToLobby": () => void;
+  /** Host only, while no game is running. Unknown or invalid values are ignored. */
+  "game:updateSettings": (settings: Partial<EditableSettings>) => void;
 
   /** A chat message. During drawing, guessers' messages are checked as guesses. */
   "chat:send": (text: string) => void;
