@@ -7,13 +7,14 @@ import {
   normalizeRoomCode,
   type GameSecret,
   type JoinedRoomAck,
+  type RemovedReason,
   type RoomState,
 } from "@dudl/shared";
 import { DrawingBoard } from "./canvas/board";
 import { syncBoardWithServer } from "./canvas/sync";
 import { byId } from "./dom";
 import { socket } from "./socket";
-import { loadNickname, saveNickname } from "./storage";
+import { clearSeat, loadNickname, loadSeat, saveNickname, saveSeat, type SavedSeat } from "./storage";
 import { appendChatMessage, bindChat, clearChat, updateChatInput } from "./views/chat";
 import { setConnectionState } from "./views/connection";
 import { bindGame, renderGame, resetGameView, setGameError } from "./views/game";
@@ -27,11 +28,12 @@ import {
   setLobbyOnline,
   showLobby,
 } from "./views/lobby";
-import { bindRoom, hideRoom, renderRoom, showRoom } from "./views/room";
+import { bindRoom, hideRoom, renderRoom, setReconnecting, showRoom } from "./views/room";
 import { bindToolbar } from "./views/toolbar";
 
 interface Session {
   playerId: string;
+  token: string;
   state: RoomState;
   /** Private information for the current drawer (word choices or the word). */
   secret: GameSecret | null;
@@ -54,22 +56,28 @@ function setRoomInUrl(code: string | null): void {
 function render(): void {
   if (!session) return;
   const { state, playerId, secret } = session;
+  const online = socket.connected;
   renderRoom(state, playerId);
   renderGame(state, playerId, secret);
-  updateChatInput(state, playerId, socket.connected);
-  board.setEnabled(state.game.phase === "drawing" && state.game.drawerId === playerId);
+  updateChatInput(state, playerId, online);
+  board.setEnabled(online && state.game.phase === "drawing" && state.game.drawerId === playerId);
 }
 
-function enterRoom(playerId: string, state: RoomState): void {
-  session = { playerId, state, secret: null };
+function enterRoom(playerId: string, token: string, state: RoomState): void {
+  const sameRoom = session?.state.code === state.code;
+  session = { playerId, token, state, secret: null };
+  saveSeat({ code: state.code, token });
   setRoomInUrl(state.code);
+  setReconnecting(false);
   hideLobby();
+  if (!sameRoom) clearChat();
   showRoom(state, playerId);
   render();
 }
 
 function exitRoom(message?: string): void {
   session = null;
+  clearSeat();
   setRoomInUrl(null);
   board.clear();
   resetGameView();
@@ -83,7 +91,22 @@ function handleJoinAck(err: Error | null, result: JoinedRoomAck | undefined): vo
   setLobbyBusy(false);
   if (err || !result) return setLobbyError("The server did not respond. Please try again.");
   if (!result.ok) return setLobbyError(result.error);
-  enterRoom(result.playerId, result.state);
+  enterRoom(result.playerId, result.token, result.state);
+}
+
+/** Reclaims a held seat after a refresh or a dropped connection. */
+function rejoin(seat: SavedSeat): void {
+  setLobbyBusy(true);
+  socket.timeout(ACK_TIMEOUT_MS).emit("room:rejoin", seat, (err, result) => {
+    setLobbyBusy(false);
+    if (err) {
+      // No reply: retry while connected; otherwise the next "connect" retries.
+      if (socket.connected) rejoin(seat);
+      return;
+    }
+    if (result.ok) enterRoom(result.playerId, result.token, result.state);
+    else exitRoom(result.error);
+  });
 }
 
 bindLobby({
@@ -114,6 +137,12 @@ bindRoom({
   onLeave() {
     socket.emit("room:leave");
     exitRoom();
+  },
+  onKick(playerId) {
+    socket.emit("room:kick", playerId);
+  },
+  onMakeHost(playerId) {
+    socket.emit("room:transferHost", playerId);
   },
 });
 
@@ -155,17 +184,33 @@ socket.on("rooms:public", (rooms) => renderPublicRooms(rooms));
 socket.on("connect", () => {
   setConnectionState("connected");
   setLobbyOnline(true);
+  // Back online: reclaim the seat this tab was in (after a dropped connection or a refresh).
+  const seat = session ? { code: session.state.code, token: session.token } : loadSeat();
+  if (seat) rejoin(seat);
 });
 
 socket.on("disconnect", () => {
   setConnectionState("disconnected");
   setLobbyOnline(false);
-  if (session) exitRoom("Connection to the server was lost.");
+  // Keep showing the room; Socket.IO reconnects automatically and the seat is held.
+  if (session) {
+    setReconnecting(true);
+    render();
+  }
 });
 
 socket.on("connect_error", () => {
   setConnectionState("disconnected");
   setLobbyOnline(false);
+});
+
+const REMOVED_MESSAGES: Record<RemovedReason, string> = {
+  kicked: "You were removed from the room by the host.",
+  replaced: "This room was opened in another tab.",
+};
+
+socket.on("room:removed", (reason) => {
+  if (session) exitRoom(REMOVED_MESSAGES[reason]);
 });
 
 socket.on("room:state", (state) => {

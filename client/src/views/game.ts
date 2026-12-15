@@ -407,9 +407,9 @@ function renderWord(
         }),
       ];
     case "drawing":
-      if (isDrawer && secret?.kind === "word") {
+      if (secret?.kind === "word") {
         return [
-          createEl("span", { className: "word-hint", text: "Draw" }),
+          createEl("span", { className: "word-hint", text: isDrawer ? "Draw" : "You got it" }),
           createEl("span", { className: "word-secret", text: secret.word }),
         ];
       }

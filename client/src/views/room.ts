@@ -4,6 +4,8 @@ import { byId, createEl } from "../dom";
 
 export interface RoomHandlers {
   onLeave(): void;
+  onKick(playerId: string): void;
+  onMakeHost(playerId: string): void;
 }
 
 const view = byId<HTMLElement>("room-view");
@@ -13,8 +15,13 @@ const playerCount = byId<HTMLSpanElement>("player-count");
 const copyButton = byId<HTMLButtonElement>("copy-link-button");
 const leaveButton = byId<HTMLButtonElement>("leave-button");
 const inviteFallback = byId<HTMLInputElement>("invite-fallback");
+const reconnectBanner = byId<HTMLParagraphElement>("reconnect-banner");
 
 let currentCode = "";
+let handlers: RoomHandlers | null = null;
+let lastRender: { state: RoomState; selfId: string } | null = null;
+/** Kicking takes two clicks; the first arms the button for a few seconds. */
+let armedKick: { playerId: string; timer: ReturnType<typeof setTimeout> } | null = null;
 
 export function inviteLink(code: string): string {
   const url = new URL(window.location.href);
@@ -37,9 +44,51 @@ async function copyInviteLink(): Promise<void> {
   }
 }
 
-export function bindRoom(handlers: RoomHandlers): void {
+export function bindRoom(roomHandlers: RoomHandlers): void {
+  handlers = roomHandlers;
   copyButton.addEventListener("click", () => void copyInviteLink());
-  leaveButton.addEventListener("click", () => handlers.onLeave());
+  leaveButton.addEventListener("click", () => roomHandlers.onLeave());
+}
+
+export function setReconnecting(reconnecting: boolean): void {
+  reconnectBanner.hidden = !reconnecting;
+}
+
+function rerender(): void {
+  if (lastRender) renderRoom(lastRender.state, lastRender.selfId);
+}
+
+function disarmKick(): void {
+  if (armedKick) clearTimeout(armedKick.timer);
+  armedKick = null;
+}
+
+function requestKick(playerId: string): void {
+  if (armedKick?.playerId === playerId) {
+    disarmKick();
+    handlers?.onKick(playerId);
+    return;
+  }
+  disarmKick();
+  armedKick = { playerId, timer: setTimeout(() => (disarmKick(), rerender()), 3000) };
+  rerender();
+}
+
+function hostActions(playerId: string, connected: boolean): HTMLElement {
+  const actions = createEl("span", { className: "player-actions" });
+
+  const makeHost = createEl("button", { className: "link-button", text: "Make host" });
+  makeHost.type = "button";
+  makeHost.disabled = !connected;
+  makeHost.addEventListener("click", () => handlers?.onMakeHost(playerId));
+
+  const armed = armedKick?.playerId === playerId;
+  const kick = createEl("button", { className: `link-button danger${armed ? " armed" : ""}`, text: armed ? "Confirm kick" : "Kick" });
+  kick.type = "button";
+  kick.addEventListener("click", () => requestKick(playerId));
+
+  actions.append(makeHost, kick);
+  return actions;
 }
 
 export function showRoom(state: RoomState, selfId: string): void {
@@ -50,10 +99,15 @@ export function showRoom(state: RoomState, selfId: string): void {
 
 export function hideRoom(): void {
   view.hidden = true;
+  reconnectBanner.hidden = true;
+  lastRender = null;
+  disarmKick();
 }
 
 export function renderRoom(state: RoomState, selfId: string): void {
+  lastRender = { state, selfId };
   currentCode = state.code;
+  const selfIsHost = state.hostId === selfId;
   codeEl.textContent = state.code;
   playerCount.textContent = `${state.players.length}/${MAX_PLAYERS_PER_ROOM}`;
 
@@ -64,6 +118,7 @@ export function renderRoom(state: RoomState, selfId: string): void {
   const items = ranked.map((player, index) => {
     const li = createEl("li", { className: "player" });
     if (player.id === selfId) li.classList.add("is-self");
+    if (!player.connected) li.classList.add("is-offline");
     if ((phase === "drawing" || phase === "reveal") && guessedIds.includes(player.id)) li.classList.add("has-guessed");
 
     const rank = index > 0 && ranked[index - 1]!.score === player.score ? null : index + 1;
@@ -76,9 +131,11 @@ export function renderRoom(state: RoomState, selfId: string): void {
     }
     if (player.isHost) badges.append(createEl("span", { className: "badge host", text: "Host" }));
     if (player.id === selfId) badges.append(createEl("span", { className: "badge", text: "You" }));
+    if (!player.connected) badges.append(createEl("span", { className: "badge offline", text: "Offline" }));
     li.append(badges);
 
     li.append(createEl("span", { className: "player-score", text: `${player.score} pts` }));
+    if (selfIsHost && player.id !== selfId) li.append(hostActions(player.id, player.connected));
     return li;
   });
 

@@ -11,7 +11,14 @@ import type { AckResult, RoomState } from "./types";
  * Naming: "<domain>:<action>".
  */
 
-export type JoinedRoomAck = AckResult<{ playerId: string; state: RoomState }>;
+/**
+ * Reply to create, join and rejoin. `token` is a secret that lets this player
+ * reclaim their seat after a refresh or dropped connection; it is never sent
+ * to anyone else.
+ */
+export type JoinedRoomAck = AckResult<{ playerId: string; token: string; state: RoomState }>;
+
+export type RemovedReason = "kicked" | "replaced";
 
 export interface StrokePoints {
   id: string;
@@ -22,6 +29,8 @@ export interface StrokePoints {
 export interface ServerToClientEvents {
   /** Full room snapshot, sent whenever membership or host changes. */
   "room:state": (state: RoomState) => void;
+  /** This client is no longer in the room: kicked by the host, or the seat was reclaimed from another tab. */
+  "room:removed": (reason: RemovedReason) => void;
 
   /** Complete canvas contents, sent to a player when they join a room. */
   "draw:sync": (strokes: Stroke[]) => void;
@@ -42,6 +51,12 @@ export interface ClientToServerEvents {
   "room:create": (payload: { nickname: string }, ack: (result: JoinedRoomAck) => void) => void;
   "room:join": (payload: { nickname: string; code: string }, ack: (result: JoinedRoomAck) => void) => void;
   "room:leave": () => void;
+  /** Reclaims a held seat after a refresh or reconnect. */
+  "room:rejoin": (payload: { code: string; token: string }, ack: (result: JoinedRoomAck) => void) => void;
+  /** Host only. */
+  "room:kick": (playerId: string) => void;
+  /** Host only. */
+  "room:transferHost": (playerId: string) => void;
 
   "draw:start": (stroke: Stroke) => void;
   "draw:points": (batch: StrokePoints) => void;

@@ -56,7 +56,7 @@ export function registerChatHandlers(io: GameServer, socket: GameSocket, rooms: 
           break;
 
         case "knowsWord": {
-          const socketIds = knowers.flatMap((id) => room.players.get(id)?.socketId ?? []);
+          const socketIds = knowers.flatMap((id) => room.players.get(id)?.socketId || []);
           if (socketIds.length > 0) io.to(socketIds).emit("chat:message", playerMessage("guessed"));
           break;
         }

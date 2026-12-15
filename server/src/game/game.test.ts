@@ -9,7 +9,7 @@ const { chooseTimeSec, drawTimeSec, revealTimeSec, rounds } = DEFAULT_GAME_SETTI
 const SEC = 1000;
 
 function player(id: string): Player {
-  return { id, socketId: `socket-${id}`, nickname: id, score: 0, joinedAt: 0 };
+  return { id, socketId: `socket-${id}`, nickname: id, score: 0, joinedAt: 0, token: `token-${id}`, connected: true, graceTimer: null };
 }
 
 function setup(ids: string[] = ["alice", "bob"]) {
@@ -558,6 +558,72 @@ describe("Hints and custom words", () => {
 
   test("masks show revealed positions only", () => {
     assert.equal(maskWord("ice cream", new Set([0, 6])), "i__ __e__");
+  });
+});
+
+describe("Secrets for guessers and reconnects", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"] }));
+  afterEach(() => mock.timers.reset());
+
+  test("a correct guesser is sent the word privately", () => {
+    const { game, secrets, word } = startDrawing(["alice", "bob", "cara"]);
+    game.submitGuess("bob", word);
+    const last = lastSecret(secrets);
+    assert.equal(last.playerId, "bob");
+    assert.deepEqual(last.secret, { turnId: 1, kind: "word", word });
+    assert.ok(!secrets.some((s) => s.playerId === "cara"));
+  });
+
+  test("secretFor gives drawers and guessers what they need after reconnecting, and nobody else", () => {
+    const { game, word } = startDrawing(["alice", "bob", "cara"]);
+    assert.equal(game.secretFor("alice")?.kind, "word");
+    assert.equal(game.secretFor("bob"), null, "has not guessed");
+    game.submitGuess("bob", word);
+    assert.deepEqual(game.secretFor("bob"), { turnId: 1, kind: "word", word });
+    assert.equal(game.secretFor("cara"), null);
+  });
+
+  test("secretFor returns the word choices to a drawer who is still choosing", () => {
+    const { game } = setup();
+    game.start();
+    assert.equal(game.secretFor("alice")?.kind, "choices");
+    assert.equal(game.secretFor("bob"), null);
+  });
+});
+
+describe("Disconnected players", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"] }));
+  afterEach(() => mock.timers.reset());
+
+  test("a drawer who disconnects ends the turn but keeps their seat", () => {
+    const { game, players } = startDrawing(["alice", "bob", "cara"]);
+    players.get("alice")!.connected = false;
+    game.playerDisconnected("alice");
+    assert.equal(game.toState().turnEndReason, "drawerLeft");
+    assert.ok(players.has("alice"));
+  });
+
+  test("the turn does not wait for a disconnected guesser", () => {
+    const { game, players, word } = startDrawing(["alice", "bob", "cara"]);
+    game.submitGuess("bob", word);
+    players.get("cara")!.connected = false;
+    game.playerDisconnected("cara");
+    assert.equal(game.toState().turnEndReason, "allGuessed");
+  });
+
+  test("disconnected players are skipped as drawer, and draw again once back", () => {
+    const { game, players } = setup(["alice", "bob", "cara"]);
+    game.start();
+    players.get("bob")!.connected = false;
+    game.playerDisconnected("bob");
+    runFullTurn();
+    assert.equal(game.toState().drawerId, "cara", "bob skipped while offline");
+    players.get("bob")!.connected = true;
+    runFullTurn();
+    assert.equal(game.toState().round, 2);
+    assert.equal(game.toState().drawerId, "alice");
+    runFullTurn();
+    assert.equal(game.toState().drawerId, "bob", "bob draws again in the next round");
   });
 });
 

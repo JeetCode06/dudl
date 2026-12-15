@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { DEFAULT_RECONNECT_GRACE_MS } from "@dudl/shared";
 
 /** Reads settings from environment variables (server/.env in dev, the host's env in production). */
 function readPort(raw: string | undefined, fallback: number): number {
@@ -15,4 +16,6 @@ export const config = {
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),
+  /** How long a disconnected player's seat is held. Lowered in tests. */
+  reconnectGraceMs: Number(process.env.RECONNECT_GRACE_MS ?? DEFAULT_RECONNECT_GRACE_MS),
 } as const;

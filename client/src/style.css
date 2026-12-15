@@ -331,6 +331,70 @@ input:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+/* Connection and host controls */
+
+.banner {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius);
+  background: #fef3c7;
+  color: #92400e;
+  font-weight: 600;
+  text-align: center;
+}
+
+.player.is-offline {
+  opacity: 0.55;
+}
+
+.badge.offline {
+  background: #fee2e2;
+  color: var(--danger);
+}
+
+.player-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-basis: 100%;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.link-button:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.link-button.danger {
+  color: var(--danger);
+}
+
+.link-button.armed {
+  text-decoration: underline;
+}
+
+/* On devices with a mouse, show host controls only on hover or keyboard focus. */
+@media (hover: hover) {
+  .player-actions {
+    display: none;
+  }
+
+  .player:hover .player-actions,
+  .player:focus-within .player-actions,
+  .player-actions:has(.armed) {
+    display: flex;
+  }
+}
+
 /* Board */
 
 .board-panel {

@@ -110,6 +110,17 @@ export class Game {
     return this.phase === "drawing" && this.drawerId === playerId;
   }
 
+  /** Private information a player should have right now, e.g. after reconnecting. */
+  secretFor(playerId: string): GameSecret | null {
+    if (this.phase === "choosing" && playerId === this.drawerId) {
+      return { turnId: this.turnId, kind: "choices", words: [...this.choices] };
+    }
+    if (this.phase === "drawing" && this.word && (playerId === this.drawerId || this.guesses.has(playerId))) {
+      return { turnId: this.turnId, kind: "word", word: this.word };
+    }
+    return null;
+  }
+
   /** Players currently in the room who know the word: the drawer and correct guessers. */
   playersWhoKnowWord(): string[] {
     if (this.phase !== "drawing" || !this.drawerId) return [];
@@ -200,6 +211,8 @@ export class Game {
         player.score += points;
         this.hooks.onChatMessage({ id: nextMessageId(), kind: "correct", playerId, nickname: player.nickname });
       }
+      // The guesser now knows the word, so it can be shown to them in full.
+      this.hooks.onSecret(playerId, { turnId: this.turnId, kind: "word", word: this.word });
       if (this.everyoneGuessed()) this.endTurn("allGuessed");
       return { kind: "correct", points };
     }
@@ -223,6 +236,19 @@ export class Game {
   playerJoined(playerId: string): void {
     // Late joiners still get a turn in the current round.
     if (this.isRunning) this.queue.push(playerId);
+  }
+
+  /**
+   * A player lost their connection but keeps their seat for now. A drawer's
+   * turn ends immediately (the turn moves on, as when the drawer leaves).
+   */
+  playerDisconnected(playerId: string): void {
+    if (!this.isRunning) return;
+    if (playerId === this.drawerId && (this.phase === "choosing" || this.phase === "drawing")) {
+      this.endTurn("drawerLeft");
+      return;
+    }
+    if (this.phase === "drawing" && this.everyoneGuessed()) this.endTurn("allGuessed");
   }
 
   /** Must be called after the player has been removed from the players map. */
@@ -286,8 +312,10 @@ export class Game {
   }
 
   private startNextTurn(): void {
+    // Skip players who have left or are currently disconnected.
+    const canDraw = (id: string) => this.players.get(id)?.connected === true;
     let next = this.queue.shift();
-    while (next !== undefined && !this.players.has(next)) next = this.queue.shift();
+    while (next !== undefined && !canDraw(next)) next = this.queue.shift();
     if (next === undefined) {
       this.startNextRound();
       return;
@@ -372,9 +400,10 @@ export class Game {
     scheduleNext();
   }
 
+  /** True when every connected guesser has guessed. Disconnected players are not waited for. */
   private everyoneGuessed(): boolean {
-    const guessers = [...this.players.keys()].filter((id) => id !== this.drawerId);
-    return guessers.length > 0 && guessers.every((id) => this.guesses.has(id));
+    const guessers = [...this.players.values()].filter((p) => p.id !== this.drawerId && p.connected);
+    return guessers.length > 0 && guessers.every((p) => this.guesses.has(p.id));
   }
 
   // Timer

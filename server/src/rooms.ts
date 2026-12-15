@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import {
   MAX_PLAYERS_PER_ROOM,
   ROOM_CODE_ALPHABET,
@@ -11,10 +11,16 @@ import { Game, type GameHooks } from "./game/game";
 
 export interface Player {
   id: string;
+  /** Empty while the player is disconnected. */
   socketId: string;
   nickname: string;
   score: number;
   joinedAt: number;
+  /** Secret used to reclaim this seat after a reconnect. Never broadcast. */
+  token: string;
+  connected: boolean;
+  /** Removes the player if they do not reconnect in time. */
+  graceTimer: ReturnType<typeof setTimeout> | null;
 }
 
 export interface Room {
@@ -28,6 +34,10 @@ export interface Room {
 }
 
 export type JoinResult = { ok: true; room: Room; player: Player } | { ok: false; error: string };
+
+export type ReconnectResult =
+  | { ok: true; room: Room; player: Player; previousSocketId: string }
+  | { ok: false; error: string };
 
 /** Creates the hooks a room's game uses to reach the network layer. */
 export type GameHooksFactory = (roomCode: string) => GameHooks;
@@ -87,6 +97,8 @@ export class RoomManager {
     const room = this.rooms.get(code);
     if (!room) return undefined;
 
+    const player = room.players.get(playerId);
+    if (player?.graceTimer) clearTimeout(player.graceTimer);
     room.players.delete(playerId);
 
     if (room.players.size === 0) {
@@ -95,12 +107,63 @@ export class RoomManager {
       return undefined;
     }
 
-    if (room.hostId === playerId) {
-      const nextHost = room.players.values().next().value;
-      if (nextHost) room.hostId = nextHost.id;
-    }
+    if (room.hostId === playerId) this.reassignHost(room, playerId);
     room.game.playerLeft(playerId);
     return room;
+  }
+
+  /**
+   * Marks a player as disconnected but keeps their seat and score for
+   * `graceMs`. If they have not reconnected by then, `onExpire` runs (it should
+   * remove them with leave()). The host role passes to a connected player
+   * straight away so the room is never stuck waiting for an absent host.
+   */
+  disconnect(code: string, playerId: string, graceMs: number, onExpire: () => void): Room | undefined {
+    const room = this.rooms.get(code);
+    const player = room?.players.get(playerId);
+    if (!room || !player) return undefined;
+
+    player.connected = false;
+    player.socketId = "";
+    if (player.graceTimer) clearTimeout(player.graceTimer);
+    player.graceTimer = setTimeout(() => {
+      player.graceTimer = null;
+      onExpire();
+    }, graceMs);
+
+    if (room.hostId === playerId) this.reassignHost(room, playerId);
+    room.game.playerDisconnected(playerId);
+    return room;
+  }
+
+  /** Gives a held seat back to a player who presents its token. */
+  reconnect(code: string, token: string, socketId: string): ReconnectResult {
+    const room = this.rooms.get(code);
+    if (!room) return { ok: false, error: "That room no longer exists." };
+    const player = [...room.players.values()].find((p) => p.token === token);
+    if (!player) return { ok: false, error: "Your seat in that room has expired." };
+
+    if (player.graceTimer) clearTimeout(player.graceTimer);
+    player.graceTimer = null;
+    const previousSocketId = player.socketId;
+    player.socketId = socketId;
+    player.connected = true;
+    return { ok: true, room, player, previousSocketId };
+  }
+
+  /** Makes another player host. Only connected players can become host. */
+  transferHost(room: Room, playerId: string): boolean {
+    const target = room.players.get(playerId);
+    if (!target || !target.connected || room.hostId === playerId) return false;
+    room.hostId = playerId;
+    return true;
+  }
+
+  /** Picks the longest-standing connected player (or anyone, if all are offline). */
+  private reassignHost(room: Room, previousHostId: string): void {
+    const others = [...room.players.values()].filter((p) => p.id !== previousHostId);
+    const next = others.find((p) => p.connected) ?? others[0];
+    if (next) room.hostId = next.id;
   }
 
   /** Public rooms with space left, fullest first, for the home screen. */
@@ -137,13 +200,23 @@ export class RoomManager {
         nickname: p.nickname,
         score: p.score,
         isHost: p.id === room.hostId,
+        connected: p.connected,
       })),
       game: room.game.toState(),
     };
   }
 
   private createPlayer(socketId: string, nickname: string): Player {
-    return { id: randomUUID(), socketId, nickname, score: 0, joinedAt: Date.now() };
+    return {
+      id: randomUUID(),
+      socketId,
+      nickname,
+      score: 0,
+      joinedAt: Date.now(),
+      token: randomBytes(18).toString("base64url"),
+      connected: true,
+      graceTimer: null,
+    };
   }
 
   private generateCode(): string {

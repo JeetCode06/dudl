@@ -6,6 +6,8 @@ export interface PlayerPublic {
   nickname: string;
   score: number;
   isHost: boolean;
+  /** False while the player is disconnected but their seat is being held for them. */
+  connected: boolean;
 }
 
 /** Snapshot of a room as seen by its members. */
