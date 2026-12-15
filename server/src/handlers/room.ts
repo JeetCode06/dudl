@@ -8,6 +8,7 @@ import {
 import type { RoomManager } from "../rooms";
 import type { GameServer, GameSocket } from "../types";
 import { systemMessage } from "../chat";
+import { enterLobby, exitLobby, roomListChanged } from "../lobby";
 import { getField } from "../validation/payload";
 import { broadcastRoom } from "./context";
 import { safe } from "./safe";
@@ -24,7 +25,10 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
 
     const nickname = rooms.get(roomCode)?.players.get(playerId)?.nickname;
     const room = rooms.leave(roomCode, playerId);
-    if (!room) return;
+    if (!room) {
+      roomListChanged(); // the room was deleted
+      return;
+    }
     if (nickname) io.to(roomCode).emit("chat:message", systemMessage(`${nickname} left the room.`, "warning"));
     broadcastRoom(io, rooms, room);
   }
@@ -41,12 +45,14 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
       leaveCurrentRoom();
 
       const { room, player } = rooms.create(socket.id, nickname);
+      exitLobby(socket);
       socket.join(room.code);
       socket.data.roomCode = room.code;
       socket.data.playerId = player.id;
 
       reply({ ok: true, playerId: player.id, state: rooms.toState(room) });
       socket.emit("draw:sync", room.canvas.snapshot());
+      roomListChanged();
     }),
   );
 
@@ -75,6 +81,7 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
       const result = rooms.join(code, socket.id, nickname);
       if (!result.ok) return reply({ ok: false, error: result.error });
 
+      exitLobby(socket);
       socket.join(code);
       socket.data.roomCode = code;
       socket.data.playerId = result.player.id;
@@ -84,9 +91,16 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
       socket.emit("draw:sync", result.room.canvas.snapshot());
       socket.to(code).emit("room:state", state);
       io.to(code).emit("chat:message", systemMessage(`${nickname} joined the room.`, "success"));
+      roomListChanged();
     }),
   );
 
-  socket.on("room:leave", safe("room:leave", leaveCurrentRoom));
+  socket.on(
+    "room:leave",
+    safe("room:leave", () => {
+      leaveCurrentRoom();
+      enterLobby(socket);
+    }),
+  );
   socket.on("disconnect", safe("disconnect", leaveCurrentRoom));
 }

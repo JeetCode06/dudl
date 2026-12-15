@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { DEFAULT_GAME_SETTINGS, type ChatMessage, type GameSecret } from "@dudl/shared";
 import type { Player } from "../rooms";
 import { Game, rankPlayers } from "./game";
-import { DEFAULT_WORDS, maskWord, pickWords } from "./words";
+import { DEFAULT_WORDS, maskWord, maxHints, pickWords } from "./words";
 
 const { chooseTimeSec, drawTimeSec, revealTimeSec, rounds } = DEFAULT_GAME_SETTINGS;
 const SEC = 1000;
@@ -468,6 +468,96 @@ describe("Settings and game over", () => {
     assert.equal(state.phase, "lobby");
     assert.equal(state.standings, null);
     assert.equal(players.get("bob")!.score, 0);
+  });
+});
+
+describe("Hints and custom words", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"] }));
+  afterEach(() => mock.timers.reset());
+
+  /** Starts a game with the given custom words as the only source and returns the drawn word. */
+  function customGame(words: string[], hints: number) {
+    const ctx = setup();
+    ctx.game.setCustomWords(words);
+    ctx.game.updateSettings({ wordSource: "custom", hints });
+    assert.equal(ctx.game.start(), null);
+    ctx.game.chooseWord("alice", 0);
+    const secret = lastSecret(ctx.secrets).secret;
+    return { ...ctx, word: secret.kind === "word" ? secret.word : "" };
+  }
+
+  test("hints reveal letters at evenly spaced times", () => {
+    const { game, hooks } = customGame(["elephant", "crocodile", "kangaroo"], 2);
+    const hidden = () => (game.toState().wordMask ?? "").split("").filter((c) => c === "_").length;
+    const start = hidden();
+    const step = (drawTimeSec * SEC) / 3;
+
+    mock.timers.tick(step - 10);
+    assert.equal(hidden(), start, "no hint before the first third");
+    mock.timers.tick(10);
+    assert.equal(hidden(), start - 1, "first hint");
+    mock.timers.tick(step);
+    assert.equal(hidden(), start - 2, "second hint");
+    assert.equal(hooks.stateChanges, 2, "each hint is broadcast");
+  });
+
+  test("hint letters match the word", () => {
+    const { game, word } = customGame(["elephant", "crocodile", "kangaroo"], 3);
+    mock.timers.tick(drawTimeSec * SEC - 1);
+    const mask = game.toState().wordMask ?? "";
+    [...mask].forEach((char, i) => {
+      if (char !== "_") assert.equal(char, word[i]);
+    });
+  });
+
+  test("no hints when the setting is 0", () => {
+    const { game } = customGame(["elephant", "crocodile", "kangaroo"], 0);
+    mock.timers.tick(drawTimeSec * SEC - 1);
+    assert.ok(!/[a-z]/.test(game.toState().wordMask ?? ""));
+  });
+
+  test("short words get fewer hints so most letters stay hidden", () => {
+    assert.equal(maxHints("cat"), 1);
+    assert.equal(maxHints("ox"), 0);
+    assert.equal(maxHints("ice cream"), 3);
+    const { game } = customGame(["cat", "dog", "pig"], 3);
+    mock.timers.tick(drawTimeSec * SEC - 1);
+    const shown = (game.toState().wordMask ?? "").replace(/_/g, "").length;
+    assert.equal(shown, 1);
+  });
+
+  test("hints stop when the turn ends", () => {
+    const { game, word, hooks } = customGame(["elephant", "crocodile", "kangaroo"], 3);
+    game.submitGuess("bob", word); // everyone guessed → reveal
+    const changes = hooks.stateChanges;
+    mock.timers.tick(revealTimeSec * SEC - 1);
+    assert.equal(hooks.stateChanges, changes, "no hint broadcasts after the turn ended");
+  });
+
+  test("custom-only games draw from the custom list", () => {
+    const { secrets } = customGame(["teapot", "rocket", "volcano"], 0);
+    const choices = secrets.find((s) => s.secret.kind === "choices")?.secret;
+    assert.deepEqual(choices?.kind === "choices" && [...choices.words].sort(), ["rocket", "teapot", "volcano"]);
+  });
+
+  test("custom-only needs enough custom words to start", () => {
+    const { game } = setup();
+    game.updateSettings({ wordSource: "custom" });
+    assert.match(game.start() ?? "", /at least 3 custom words/);
+    game.setCustomWords(["a", "b", "c"]);
+    assert.equal(game.start(), null);
+  });
+
+  test("custom words cannot change during a game, and their count is public", () => {
+    const { game } = setup();
+    game.setCustomWords(["teapot", "rocket", "volcano"]);
+    assert.equal(game.toState().customWordCount, 3);
+    game.start();
+    assert.equal(game.setCustomWords([]), false);
+  });
+
+  test("masks show revealed positions only", () => {
+    assert.equal(maskWord("ice cream", new Set([0, 6])), "i__ __e__");
   });
 });
 

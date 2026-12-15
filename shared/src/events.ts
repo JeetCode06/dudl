@@ -1,6 +1,6 @@
 import type { ChatMessage } from "./chat";
 import type { Stroke } from "./drawing";
-import type { EditableSettings, GameSecret } from "./game";
+import type { EditableSettings, GameSecret, PublicRoomSummary } from "./game";
 import type { AckResult, RoomState } from "./types";
 
 /**
@@ -33,6 +33,9 @@ export interface ServerToClientEvents {
   "game:secret": (secret: GameSecret) => void;
 
   "chat:message": (message: ChatMessage) => void;
+
+  /** Public rooms, pushed to clients on the home screen whenever the list changes. */
+  "rooms:public": (rooms: PublicRoomSummary[]) => void;
 }
 
 export interface ClientToServerEvents {
@@ -52,6 +55,11 @@ export interface ClientToServerEvents {
   "game:returnToLobby": () => void;
   /** Host only, while no game is running. Unknown or invalid values are ignored. */
   "game:updateSettings": (settings: Partial<EditableSettings>) => void;
+  /** Host only, while no game is running. Comma- or newline-separated words; empty text clears the list. */
+  "game:setCustomWords": (
+    text: string,
+    ack: (result: AckResult<{ count: number; invalid: string[] }>) => void,
+  ) => void;
 
   /** A chat message. During drawing, guessers' messages are checked as guesses. */
   "chat:send": (text: string) => void;

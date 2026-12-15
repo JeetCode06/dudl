@@ -17,7 +17,7 @@ import { nextMessageId, systemMessage } from "../chat";
 import type { Player } from "../rooms";
 import { containsAnswer, isCloseGuess, isCorrectGuess } from "./guess";
 import { drawerPoints, guesserPoints } from "./scoring";
-import { maskWord, pickWords } from "./words";
+import { DEFAULT_WORDS, letterPositions, maskWord, maxHints, pickWords } from "./words";
 
 /** Side effects the game needs from the networking layer. */
 export interface GameHooks {
@@ -72,12 +72,16 @@ export class Game {
   private readonly guesses = new Map<string, number>();
   private lastTurn: { word: string | null; reason: TurnEndReason; scores: TurnScore[] } | null = null;
   private readonly usedWords = new Set<string>();
+  private customWords: string[] = [];
+  /** Letter positions revealed as hints during the current drawing turn. */
+  private readonly revealed = new Set<number>();
   private standings: Standing[] | null = null;
   private gameOverReason: GameOverReason | null = null;
 
   private deadline: number | null = null;
   private phaseDuration: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private hintTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly players: Map<string, Player>,
@@ -121,7 +125,7 @@ export class Game {
       totalRounds: this.settings.rounds,
       turnId: this.turnId,
       drawerId: this.drawerId,
-      wordMask: this.phase === "drawing" && this.word ? maskWord(this.word) : null,
+      wordMask: this.phase === "drawing" && this.word ? maskWord(this.word, this.revealed) : null,
       revealedWord: revealing ? (this.lastTurn?.word ?? null) : null,
       turnEndReason: revealing ? (this.lastTurn?.reason ?? null) : null,
       guessedIds: showGuesses ? [...this.guesses.keys()] : [],
@@ -129,6 +133,7 @@ export class Game {
       standings: this.phase === "gameOver" ? this.standings : null,
       gameOverReason: this.phase === "gameOver" ? this.gameOverReason : null,
       settings: { ...this.currentSettings },
+      customWordCount: this.customWords.length,
       phaseEndsIn: this.deadline === null ? null : Math.max(0, this.deadline - now),
       phaseDuration: this.phaseDuration,
     };
@@ -142,6 +147,9 @@ export class Game {
     if (this.players.size < MIN_PLAYERS_TO_START) {
       return `At least ${MIN_PLAYERS_TO_START} players are needed to start.`;
     }
+    if (this.currentSettings.wordSource === "custom" && this.customWords.length < this.currentSettings.wordChoices) {
+      return `Add at least ${this.currentSettings.wordChoices} custom words, or choose another word source.`;
+    }
 
     for (const player of this.players.values()) player.score = 0;
     this.usedWords.clear();
@@ -150,6 +158,13 @@ export class Game {
     this.round = 0;
     this.startNextRound();
     return null;
+  }
+
+  /** Replaces the host's custom word list. Not allowed while a game is running. */
+  setCustomWords(words: readonly string[]): boolean {
+    if (this.isRunning) return false;
+    this.customWords = [...words];
+    return true;
   }
 
   /** Changes settings for the next game. Not allowed while a game is running. */
@@ -283,7 +298,7 @@ export class Game {
     this.word = null;
     this.lastTurn = null;
     this.guesses.clear();
-    this.choices = pickWords(this.settings.wordChoices, this.usedWords);
+    this.choices = pickWords(this.settings.wordChoices, this.usedWords, this.wordList());
 
     this.setPhase("choosing", this.settings.chooseTimeSec, () => {
       // Drawer did not choose in time: pick one of the offered words for them.
@@ -298,6 +313,8 @@ export class Game {
     this.usedWords.add(word);
     this.choices = [];
     this.setPhase("drawing", this.settings.drawTimeSec, () => this.endTurn("timeUp"));
+    this.revealed.clear();
+    this.scheduleHints(word);
     if (!this.drawerId) return;
     this.hooks.onSecret(this.drawerId, { turnId: this.turnId, kind: "word", word });
     const drawer = this.players.get(this.drawerId);
@@ -316,6 +333,43 @@ export class Game {
     this.lastTurn = null;
     this.guesses.clear();
     this.hooks.onChatMessage(systemMessage(gameOverMessage(this.standings, reason), "success"));
+  }
+
+  private wordList(): readonly string[] {
+    const { wordSource } = this.currentSettings;
+    if (wordSource === "custom" && this.customWords.length > 0) return this.customWords;
+    if (wordSource === "mixed" && this.customWords.length > 0) return [...this.customWords, ...DEFAULT_WORDS];
+    return DEFAULT_WORDS;
+  }
+
+  /**
+   * Reveals hint letters at evenly spaced moments of the drawing phase.
+   * With 2 hints in 80 s, letters appear after about 27 s and 53 s.
+   */
+  private scheduleHints(word: string): void {
+    const count = Math.min(this.currentSettings.hints, maxHints(word));
+    if (count <= 0) return;
+    const interval = (this.currentSettings.drawTimeSec * 1000) / (count + 1);
+    let given = 0;
+
+    const scheduleNext = () => {
+      this.hintTimer = setTimeout(() => {
+        this.hintTimer = null;
+        try {
+          if (this.phase !== "drawing" || this.word !== word) return;
+          const hidden = letterPositions(word).filter((i) => !this.revealed.has(i));
+          const pick = hidden[randomInt(hidden.length)];
+          if (pick === undefined) return;
+          this.revealed.add(pick);
+          given += 1;
+          this.hooks.onStateChanged();
+          if (given < count) scheduleNext();
+        } catch (err) {
+          console.error("[game] hint error:", err);
+        }
+      }, interval);
+    };
+    scheduleNext();
   }
 
   private everyoneGuessed(): boolean {
@@ -345,7 +399,9 @@ export class Game {
 
   private clearTimer(): void {
     if (this.timer) clearTimeout(this.timer);
+    if (this.hintTimer) clearTimeout(this.hintTimer);
     this.timer = null;
+    this.hintTimer = null;
     this.deadline = null;
     this.phaseDuration = null;
   }

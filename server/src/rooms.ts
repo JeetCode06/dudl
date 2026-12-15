@@ -3,6 +3,7 @@ import {
   MAX_PLAYERS_PER_ROOM,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
+  type PublicRoomSummary,
   type RoomState,
 } from "@dudl/shared";
 import { CanvasState } from "./canvas";
@@ -100,6 +101,26 @@ export class RoomManager {
     }
     room.game.playerLeft(playerId);
     return room;
+  }
+
+  /** Public rooms with space left, fullest first, for the home screen. */
+  listPublic(limit = 30): PublicRoomSummary[] {
+    return [...this.rooms.values()]
+      .filter((room) => room.game.settings.isPublic && room.players.size < MAX_PLAYERS_PER_ROOM)
+      .sort((a, b) => b.players.size - a.players.size || a.createdAt - b.createdAt)
+      .slice(0, limit)
+      .map((room) => {
+        const game = room.game.toState();
+        return {
+          code: room.code,
+          hostName: room.players.get(room.hostId)?.nickname ?? "",
+          playerCount: room.players.size,
+          maxPlayers: MAX_PLAYERS_PER_ROOM,
+          phase: game.phase,
+          round: game.round,
+          totalRounds: game.totalRounds,
+        };
+      });
   }
 
   /** Only the current drawer may draw, and only during the drawing phase. */

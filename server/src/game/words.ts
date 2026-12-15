@@ -68,7 +68,20 @@ export function pickWords(count: number, used: ReadonlySet<string>, list: readon
   return words.slice(0, n);
 }
 
-/** Replaces every letter with "_", keeping spaces and hyphens so word boundaries stay visible. */
-export function maskWord(word: string): string {
-  return word.replace(/[^\s-]/g, "_");
+/**
+ * Replaces every letter with "_", keeping spaces and hyphens so word boundaries
+ * stay visible. Letters at `revealed` positions (hints) are shown.
+ */
+export function maskWord(word: string, revealed: ReadonlySet<number> = new Set()): string {
+  return [...word].map((char, i) => (char === " " || char === "-" || revealed.has(i) ? char : "_")).join("");
+}
+
+/** Positions of letters (not spaces or hyphens) in a word. */
+export function letterPositions(word: string): number[] {
+  return [...word].flatMap((char, i) => (char === " " || char === "-" ? [] : [i]));
+}
+
+/** At most this many hints are given, so that at least half the letters stay hidden. */
+export function maxHints(word: string): number {
+  return Math.max(0, Math.floor((letterPositions(word).length - 1) / 2));
 }

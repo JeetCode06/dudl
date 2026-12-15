@@ -1,13 +1,17 @@
 import {
   DRAW_TIME_OPTIONS,
+  HINT_OPTIONS,
   MIN_PLAYERS_TO_START,
   ROUND_OPTIONS,
+  parseWordList,
+  type AckResult,
   type EditableSettings,
   type GameSecret,
   type RoomState,
   type Standing,
   type TurnEndReason,
   type TurnScore,
+  type WordSource,
 } from "@dudl/shared";
 import { byId, createEl } from "../dom";
 import { Countdown } from "./countdown";
@@ -17,6 +21,7 @@ export interface GameHandlers {
   onChooseWord(index: number): void;
   onReturnToLobby(): void;
   onUpdateSettings(changes: Partial<EditableSettings>): void;
+  onSaveCustomWords(text: string): Promise<AckResult<{ count: number; invalid: string[] }>>;
 }
 
 const roundLabel = byId<HTMLSpanElement>("round-label");
@@ -30,6 +35,11 @@ let handlers: GameHandlers | null = null;
 let errorMessage: string | null = null;
 let lastPhaseKey = "";
 let lastOverlayKey = "";
+/** Host's custom word editor state, kept across re-renders. */
+let customDraft = "";
+let customOpen = false;
+let customStatus: { text: string; tone: "ok" | "error" } | null = null;
+
 /** Lobby elements updated in place when only the player count changes. */
 let lobbyStatus: { text: HTMLElement; start: HTMLButtonElement } | null = null;
 
@@ -100,6 +110,7 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
     standings: game.standings,
     gameOverReason: game.gameOverReason,
     settings: game.settings,
+    customWordCount: game.customWordCount,
     errorMessage,
     selfId,
   });
@@ -170,41 +181,137 @@ function updateLobbyStatus(status: { text: HTMLElement; start: HTMLButtonElement
   status.start.disabled = !enough;
 }
 
+const WORD_SOURCE_LABELS: Record<WordSource, string> = {
+  default: "Built-in words",
+  mixed: "Built-in + custom",
+  custom: "Custom only",
+};
+
 function settingsSummary(state: RoomState): string {
-  const { rounds, drawTimeSec } = state.game.settings;
-  return `${rounds} ${rounds === 1 ? "round" : "rounds"} · ${drawTimeSec} seconds to draw`;
+  const { rounds, drawTimeSec, hints, wordSource, isPublic } = state.game.settings;
+  return [
+    `${rounds} ${rounds === 1 ? "round" : "rounds"}`,
+    `${drawTimeSec} s to draw`,
+    hints === 0 ? "no hints" : `${hints} ${hints === 1 ? "hint" : "hints"}`,
+    WORD_SOURCE_LABELS[wordSource].toLowerCase(),
+    isPublic ? "public room" : "private room",
+  ].join(" · ");
 }
 
 function renderSettingsForm(state: RoomState): HTMLElement {
-  const { rounds, drawTimeSec } = state.game.settings;
-  const form = createEl("div", { className: "settings" });
-  form.append(
-    selectField("Rounds", ROUND_OPTIONS, rounds, String, (value) => handlers?.onUpdateSettings({ rounds: value })),
-    selectField("Draw time", DRAW_TIME_OPTIONS, drawTimeSec, (v) => `${v} s`, (value) =>
-      handlers?.onUpdateSettings({ drawTimeSec: value }),
+  const { rounds, drawTimeSec, hints, wordSource, isPublic } = state.game.settings;
+  const update = (changes: Partial<EditableSettings>) => handlers?.onUpdateSettings(changes);
+
+  const fields = createEl("div", { className: "settings" });
+  fields.append(
+    selectField("Rounds", ROUND_OPTIONS.map((v) => ({ value: v, label: String(v) })), rounds, (v) => update({ rounds: v })),
+    selectField("Draw time", DRAW_TIME_OPTIONS.map((v) => ({ value: v, label: `${v} s` })), drawTimeSec, (v) =>
+      update({ drawTimeSec: v }),
+    ),
+    selectField("Hints", HINT_OPTIONS.map((v) => ({ value: v, label: v === 0 ? "Off" : `${v} letters` })), hints, (v) =>
+      update({ hints: v }),
+    ),
+    selectField(
+      "Words",
+      (Object.keys(WORD_SOURCE_LABELS) as WordSource[]).map((v) => ({ value: v, label: WORD_SOURCE_LABELS[v] })),
+      wordSource,
+      (v) => update({ wordSource: v }),
+    ),
+    selectField(
+      "Room",
+      [
+        { value: false, label: "Private (invite only)" },
+        { value: true, label: "Public (listed)" },
+      ],
+      isPublic,
+      (v) => update({ isPublic: v }),
     ),
   );
-  return form;
+
+  const wrapper = createEl("div", { className: "settings-wrapper" });
+  wrapper.append(fields);
+  if (wordSource !== "default") wrapper.append(renderCustomWords(state.game.customWordCount));
+  return wrapper;
 }
 
-function selectField<T extends number>(
+function selectField<T extends string | number | boolean>(
   label: string,
-  options: readonly T[],
-  current: number,
-  format: (value: T) => string,
+  options: { value: T; label: string }[],
+  current: T,
   onChange: (value: T) => void,
 ): HTMLElement {
   const wrapper = createEl("label", { className: "settings-field" });
   const select = createEl("select");
-  for (const value of options) {
-    const option = createEl("option", { text: format(value) });
-    option.value = String(value);
-    option.selected = value === current;
-    select.append(option);
-  }
-  select.addEventListener("change", () => onChange(Number(select.value) as T));
+  options.forEach((option, index) => {
+    const el = createEl("option", { text: option.label });
+    el.value = String(index);
+    el.selected = option.value === current;
+    select.append(el);
+  });
+  select.addEventListener("change", () => {
+    const option = options[Number(select.value)];
+    if (option) onChange(option.value);
+  });
   wrapper.append(createEl("span", { text: label }), select);
   return wrapper;
+}
+
+/** Collapsible editor for the host's custom word list. */
+function renderCustomWords(savedCount: number): HTMLElement {
+  const details = createEl("details", { className: "custom-words" });
+  details.open = customOpen;
+  details.addEventListener("toggle", () => (customOpen = details.open));
+  details.append(createEl("summary", { text: `Custom words (${savedCount} saved)` }));
+
+  const textarea = createEl("textarea");
+  textarea.rows = 4;
+  textarea.value = customDraft;
+  textarea.placeholder = "Separate words with commas or new lines, e.g. teapot, ice cream, auto rickshaw";
+  textarea.setAttribute("aria-label", "Custom words");
+
+  const preview = createEl("p", { className: "custom-preview" });
+  const status = createEl("p", { className: "custom-status" });
+  const save = createEl("button", { className: "button", text: "Save words" });
+  save.type = "button";
+
+  const updatePreview = () => {
+    const { words, invalid } = parseWordList(textarea.value);
+    preview.textContent =
+      `${words.length} ${words.length === 1 ? "word" : "words"}` + (invalid.length ? `, ${invalid.length} skipped` : "");
+  };
+  const showStatus = () => {
+    status.hidden = !customStatus;
+    status.textContent = customStatus?.text ?? "";
+    status.dataset.tone = customStatus?.tone ?? "";
+  };
+
+  textarea.addEventListener("input", () => {
+    customDraft = textarea.value;
+    updatePreview();
+  });
+  save.addEventListener("click", async () => {
+    if (!handlers) return;
+    save.disabled = true;
+    const result = await handlers.onSaveCustomWords(textarea.value);
+    save.disabled = false;
+    customStatus = result.ok
+      ? {
+          tone: "ok",
+          text:
+            `Saved ${result.count} ${result.count === 1 ? "word" : "words"}.` +
+            (result.invalid.length ? ` Skipped: ${result.invalid.join(", ")}` : ""),
+        }
+      : { tone: "error", text: result.error };
+    showStatus();
+  });
+
+  updatePreview();
+  showStatus();
+
+  const row = createEl("div", { className: "custom-actions" });
+  row.append(preview, save);
+  details.append(textarea, row, status);
+  return details;
 }
 
 // Game over
@@ -316,17 +423,24 @@ function renderWord(
   }
 }
 
-/** Renders "___ _____" as letter slots plus the word lengths, e.g. "3 5". */
+/**
+ * Renders "___ _____" as letter slots plus the word lengths, e.g. "3 5".
+ * Each word's slots are grouped so a line can only wrap between words.
+ */
 function renderMask(mask: string): HTMLElement[] {
   const slots = createEl("span", { className: "word-mask" });
   slots.setAttribute("aria-label", `Hidden word, ${mask.replace(/[\s-]/g, "").length} letters`);
-  for (const char of mask) {
-    slots.append(
-      createEl("span", {
-        className: char === "_" ? "slot" : char === " " ? "gap" : "slot revealed",
-        text: char === "_" || char === " " ? "" : char,
-      }),
-    );
+  for (const part of mask.split(" ")) {
+    const group = createEl("span", { className: "word-group" });
+    for (const char of part) {
+      group.append(
+        createEl("span", {
+          className: char === "_" ? "slot" : char === "-" ? "dash" : "slot revealed",
+          text: char === "_" ? "" : char,
+        }),
+      );
+    }
+    slots.append(group);
   }
   const lengths = mask
     .split(/[\s-]+/)

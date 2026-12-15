@@ -21,6 +21,7 @@ import {
   bindLobby,
   hideLobby,
   prefillLobby,
+  renderPublicRooms,
   setLobbyBusy,
   setLobbyError,
   setLobbyOnline,
@@ -134,6 +135,13 @@ bindGame({
   onUpdateSettings(changes) {
     socket.emit("game:updateSettings", changes);
   },
+  onSaveCustomWords(text) {
+    return new Promise((resolve) => {
+      socket.timeout(ACK_TIMEOUT_MS).emit("game:setCustomWords", text, (err, result) => {
+        resolve(err ? { ok: false, error: "The server did not respond. Please try again." } : result);
+      });
+    });
+  },
 });
 
 bindChat((text) => socket.emit("chat:send", text));
@@ -141,6 +149,8 @@ bindChat((text) => socket.emit("chat:send", text));
 socket.on("chat:message", (message) => {
   if (session) appendChatMessage(message, session.playerId);
 });
+
+socket.on("rooms:public", (rooms) => renderPublicRooms(rooms));
 
 socket.on("connect", () => {
   setConnectionState("connected");

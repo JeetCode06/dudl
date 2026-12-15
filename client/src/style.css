@@ -406,6 +406,11 @@ input:focus-visible {
   display: inline-flex;
   flex-wrap: wrap;
   justify-content: center;
+  gap: 0.35rem 0.9rem;
+}
+
+.word-group {
+  display: inline-flex;
   gap: 0.3rem;
 }
 
@@ -419,11 +424,8 @@ input:focus-visible {
   text-transform: uppercase;
 }
 
-.word-mask .gap {
-  width: 0.8rem;
-}
-
 .word-length {
+  white-space: nowrap;
   font-size: 0.8rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -559,6 +561,129 @@ input:focus-visible {
 .settings-summary {
   font-weight: 600;
   color: var(--text) !important;
+}
+
+/* Extended settings */
+
+.settings-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.custom-words {
+  width: min(24rem, 100%);
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.4rem 0.75rem;
+  background: var(--surface);
+}
+
+.custom-words summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.custom-words textarea {
+  width: 100%;
+  margin-top: 0.5rem;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  resize: vertical;
+}
+
+.custom-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.custom-preview,
+.custom-status {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.custom-status {
+  margin-top: 0.35rem;
+}
+
+.custom-status[data-tone="ok"] {
+  color: var(--success) !important;
+}
+
+.custom-status[data-tone="error"] {
+  color: var(--danger) !important;
+}
+
+/* Open rooms on the home screen */
+
+.public-rooms {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.public-room-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.public-room {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.public-room-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.public-room-host {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.public-room-meta {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.public-rooms-empty {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+/* Hint letters in the word mask */
+
+.word-mask .slot.revealed {
+  color: var(--primary);
+}
+
+.word-mask .dash {
+  align-self: end;
+  font-weight: 800;
 }
 
 /* Game over */
@@ -948,6 +1073,14 @@ input:focus-visible {
 
   .round-label {
     font-size: 0.75rem;
+  }
+
+  .word-group {
+    gap: 0.2rem;
+  }
+
+  .word-mask .slot {
+    width: 0.75rem;
   }
 
   .toolbar[data-hidden="true"] {

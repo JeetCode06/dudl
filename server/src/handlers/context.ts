@@ -1,3 +1,4 @@
+import { roomListChanged } from "../lobby";
 import type { Room, RoomManager } from "../rooms";
 import type { GameServer, GameSocket } from "../types";
 
@@ -13,4 +14,5 @@ export function currentRoom(socket: GameSocket, rooms: RoomManager): { room: Roo
 /** Sends the latest room state to every member of the room. */
 export function broadcastRoom(io: GameServer, rooms: RoomManager, room: Room): void {
   io.to(room.code).emit("room:state", rooms.toState(room));
+  roomListChanged();
 }

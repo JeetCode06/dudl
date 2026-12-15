@@ -6,6 +6,7 @@ import { registerChatHandlers } from "./handlers/chat";
 import { registerDrawHandlers } from "./handlers/draw";
 import { registerGameHandlers } from "./handlers/game";
 import { registerRoomHandlers } from "./handlers/room";
+import { enterLobby, initLobby } from "./lobby";
 import { RoomManager } from "./rooms";
 import type { GameServer } from "./types";
 
@@ -43,8 +44,11 @@ const rooms: RoomManager = new RoomManager((code) => ({
   },
 }));
 
+initLobby(io, rooms);
+
 io.on("connection", (socket) => {
   console.log(`[connect]    ${socket.id}`);
+  enterLobby(socket);
   registerRoomHandlers(io, socket, rooms);
   registerDrawHandlers(io, socket, rooms);
   registerGameHandlers(io, socket, rooms);
