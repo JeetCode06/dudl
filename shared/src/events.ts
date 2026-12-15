@@ -1,3 +1,4 @@
+import type { ChatMessage } from "./chat";
 import type { Stroke } from "./drawing";
 import type { GameSecret } from "./game";
 import type { AckResult, RoomState } from "./types";
@@ -30,6 +31,8 @@ export interface ServerToClientEvents {
 
   /** Word choices or the chosen word, sent only to the current drawer. */
   "game:secret": (secret: GameSecret) => void;
+
+  "chat:message": (message: ChatMessage) => void;
 }
 
 export interface ClientToServerEvents {
@@ -47,6 +50,9 @@ export interface ClientToServerEvents {
   "game:chooseWord": (index: number) => void;
   /** Host only, after the game has ended. */
   "game:returnToLobby": () => void;
+
+  /** A chat message. During drawing, guessers' messages are checked as guesses. */
+  "chat:send": (text: string) => void;
 }
 
 /** Per-socket data stored on the server (socket.data). */

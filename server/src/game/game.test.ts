@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, mock, test } from "node:test";
-import { DEFAULT_GAME_SETTINGS, type GameSecret } from "@dudl/shared";
+import { DEFAULT_GAME_SETTINGS, type ChatMessage, type GameSecret } from "@dudl/shared";
 import type { Player } from "../rooms";
 import { Game } from "./game";
 import { DEFAULT_WORDS, maskWord, pickWords } from "./words";
@@ -15,6 +15,7 @@ function player(id: string): Player {
 function setup(ids: string[] = ["alice", "bob"]) {
   const players = new Map(ids.map((id) => [id, player(id)]));
   const secrets: { playerId: string; secret: GameSecret }[] = [];
+  const messages: ChatMessage[] = [];
   const hooks = {
     stateChanges: 0,
     canvasClears: 0,
@@ -27,9 +28,12 @@ function setup(ids: string[] = ["alice", "bob"]) {
     onCanvasCleared() {
       hooks.canvasClears++;
     },
+    onChatMessage(message: ChatMessage) {
+      messages.push(message);
+    },
   };
   const game = new Game(players, hooks);
-  return { game, players, secrets, hooks };
+  return { game, players, secrets, messages, hooks };
 }
 
 /**
@@ -245,6 +249,109 @@ describe("Game", () => {
     mock.timers.tick(10 * 60 * SEC);
     assert.equal(hooks.stateChanges, 0);
     assert.equal(game.toState().phase, "choosing");
+  });
+});
+
+/** Starts a game, lets alice choose, and returns the secret word. */
+function startDrawing(ids?: string[]) {
+  const ctx = setup(ids);
+  ctx.game.start();
+  ctx.game.chooseWord("alice", 0);
+  const secret = lastSecret(ctx.secrets).secret;
+  assert.equal(secret.kind, "word");
+  return { ...ctx, word: secret.kind === "word" ? secret.word : "" };
+}
+
+describe("Guessing", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"] }));
+  afterEach(() => mock.timers.reset());
+
+  test("chat outside the drawing phase is ordinary chat", () => {
+    const { game } = setup();
+    assert.deepEqual(game.submitGuess("bob", "hello"), { kind: "chat" });
+    game.start();
+    assert.deepEqual(game.submitGuess("bob", "hello"), { kind: "chat" }, "choosing phase");
+  });
+
+  test("a correct guess scores by time left and is announced", () => {
+    const { game, players, word, messages } = startDrawing(["alice", "bob", "cara"]);
+    const outcome = game.submitGuess("bob", word.toUpperCase());
+    assert.deepEqual(outcome, { kind: "correct", points: 500 }, "instant guess gets the maximum");
+    assert.equal(players.get("bob")!.score, 500);
+    assert.deepEqual(game.toState().guessedIds, ["bob"]);
+    assert.ok(messages.some((m) => m.kind === "correct" && m.playerId === "bob"));
+    assert.equal(game.toState().phase, "drawing", "cara has not guessed yet");
+
+    mock.timers.tick((drawTimeSec / 2) * SEC);
+    const late = game.submitGuess("cara", word);
+    assert.deepEqual(late, { kind: "correct", points: 300 }, "half the time left gives 300");
+  });
+
+  test("the turn ends early once everyone has guessed, and the drawer scores", () => {
+    const { game, players, word, messages } = startDrawing(["alice", "bob", "cara"]);
+    game.submitGuess("bob", word);
+    game.submitGuess("cara", word);
+    const state = game.toState();
+    assert.equal(state.phase, "reveal");
+    assert.equal(state.turnEndReason, "allGuessed");
+    assert.equal(players.get("alice")!.score, 300, "drawer gets the full 300 when everyone guessed");
+    assert.deepEqual(
+      state.turnScores?.map((s) => [s.playerId, s.points]),
+      [["bob", 500], ["cara", 500], ["alice", 300]],
+    );
+    const kinds = messages.map((m) => (m.kind === "system" ? m.text : m.kind));
+    assert.ok(kinds.indexOf("correct") < kinds.findIndex((t) => t.startsWith("The word was")), "guess announced before reveal");
+  });
+
+  test("the drawer gets a share of points when only some guessed", () => {
+    const { game, players, word } = startDrawing(["alice", "bob", "cara", "dev"]);
+    game.submitGuess("bob", word);
+    mock.timers.tick(drawTimeSec * SEC);
+    assert.equal(players.get("alice")!.score, 100, "1 of 3 guessers → 300 / 3");
+  });
+
+  test("the drawer gets nothing if nobody guessed", () => {
+    const { game, players } = startDrawing();
+    mock.timers.tick(drawTimeSec * SEC);
+    assert.equal(players.get("alice")!.score, 0);
+  });
+
+  test("players who know the word cannot guess again; their chat is restricted", () => {
+    const { game, word } = startDrawing(["alice", "bob", "cara"]);
+    assert.deepEqual(game.submitGuess("alice", word), { kind: "knowsWord" }, "drawer");
+    game.submitGuess("bob", word);
+    assert.deepEqual(game.submitGuess("bob", word), { kind: "knowsWord" }, "already guessed");
+    assert.deepEqual(game.playersWhoKnowWord(), ["alice", "bob"]);
+  });
+
+  test("messages containing the answer are hidden", () => {
+    const { game, word } = startDrawing();
+    assert.deepEqual(game.submitGuess("bob", `is it ${word}?`), { kind: "hidden" });
+    assert.equal(game.toState().guessedIds.length, 0);
+  });
+
+  test("near misses are reported as close", () => {
+    const { game, word } = startDrawing();
+    if (word.replace(/[^a-z]/g, "").length < 4) return; // close hints only apply to 4+ letters
+    const typo = word.slice(0, -1) + (word.endsWith("z") ? "y" : "z");
+    assert.deepEqual(game.submitGuess("bob", typo), { kind: "close" });
+    assert.deepEqual(game.submitGuess("bob", "qqqqqqqq"), { kind: "wrong" });
+  });
+
+  test("a guesser leaving can end the turn if everyone else already guessed", () => {
+    const { game, players, word } = startDrawing(["alice", "bob", "cara"]);
+    game.submitGuess("bob", word);
+    players.delete("cara");
+    game.playerLeft("cara");
+    assert.equal(game.toState().turnEndReason, "allGuessed");
+  });
+
+  test("guesses are cleared for the next turn", () => {
+    const { game, word } = startDrawing();
+    game.submitGuess("bob", word);
+    mock.timers.tick(revealTimeSec * SEC);
+    assert.deepEqual(game.toState().guessedIds, []);
+    assert.equal(game.toState().drawerId, "bob");
   });
 });
 

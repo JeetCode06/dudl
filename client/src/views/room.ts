@@ -57,14 +57,20 @@ export function renderRoom(state: RoomState, selfId: string): void {
   codeEl.textContent = state.code;
   playerCount.textContent = `${state.players.length}/${MAX_PLAYERS_PER_ROOM}`;
 
-  const items = state.players.map((player) => {
+  const { phase, drawerId, guessedIds } = state.game;
+  // Highest score first; Array.prototype.sort is stable, so ties keep join order.
+  const ranked = [...state.players].sort((a, b) => b.score - a.score);
+
+  const items = ranked.map((player, index) => {
     const li = createEl("li", { className: "player" });
     if (player.id === selfId) li.classList.add("is-self");
+    if ((phase === "drawing" || phase === "reveal") && guessedIds.includes(player.id)) li.classList.add("has-guessed");
 
+    const rank = index > 0 && ranked[index - 1]!.score === player.score ? null : index + 1;
+    li.append(createEl("span", { className: "player-rank", text: rank && phase !== "lobby" ? `#${rank}` : "" }));
     li.append(createEl("span", { className: "player-name", text: player.nickname }));
 
     const badges = createEl("span", { className: "badges" });
-    const { phase, drawerId } = state.game;
     if (player.id === drawerId && (phase === "choosing" || phase === "drawing")) {
       badges.append(createEl("span", { className: "badge drawing", text: "Drawing" }));
     }

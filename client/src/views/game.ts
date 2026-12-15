@@ -1,4 +1,10 @@
-import { MIN_PLAYERS_TO_START, type GameSecret, type RoomState, type TurnEndReason } from "@dudl/shared";
+import {
+  MIN_PLAYERS_TO_START,
+  type GameSecret,
+  type RoomState,
+  type TurnEndReason,
+  type TurnScore,
+} from "@dudl/shared";
 import { byId, createEl } from "../dom";
 import { Countdown } from "./countdown";
 
@@ -114,6 +120,7 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
           items.push(createEl("p", { text: "The word was" }));
           items.push(createEl("h2", { className: "revealed-word", text: game.revealedWord }));
         }
+        if (game.turnScores?.length) items.push(renderTurnScores(game.turnScores, game.drawerId));
         return items;
       }
 
@@ -181,6 +188,19 @@ function renderMask(mask: string): HTMLElement[] {
     .map((part) => part.length)
     .join(" ");
   return [slots, createEl("span", { className: "word-length", text: lengths })];
+}
+
+function renderTurnScores(scores: TurnScore[], drawerId: string | null): HTMLElement {
+  const list = createEl("ol", { className: "turn-scores" });
+  for (const score of scores) {
+    const li = createEl("li", { className: score.points > 0 ? "scored" : "" });
+    li.append(
+      createEl("span", { text: score.playerId === drawerId ? `${score.nickname} (drawer)` : score.nickname }),
+      createEl("span", { className: "turn-points", text: `+${score.points}` }),
+    );
+    list.append(li);
+  }
+  return list;
 }
 
 function button(text: string, className: string, onClick: () => void): HTMLButtonElement {

@@ -7,6 +7,7 @@ import {
 } from "@dudl/shared";
 import type { RoomManager } from "../rooms";
 import type { GameServer, GameSocket } from "../types";
+import { systemMessage } from "../chat";
 import { getField } from "../validation/payload";
 import { broadcastRoom } from "./context";
 import { safe } from "./safe";
@@ -21,8 +22,11 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
     socket.data.roomCode = undefined;
     socket.data.playerId = undefined;
 
+    const nickname = rooms.get(roomCode)?.players.get(playerId)?.nickname;
     const room = rooms.leave(roomCode, playerId);
-    if (room) broadcastRoom(io, rooms, room);
+    if (!room) return;
+    if (nickname) io.to(roomCode).emit("chat:message", systemMessage(`${nickname} left the room.`, "warning"));
+    broadcastRoom(io, rooms, room);
   }
 
   socket.on(
@@ -79,6 +83,7 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
       reply({ ok: true, playerId: result.player.id, state });
       socket.emit("draw:sync", result.room.canvas.snapshot());
       socket.to(code).emit("room:state", state);
+      io.to(code).emit("chat:message", systemMessage(`${nickname} joined the room.`, "success"));
     }),
   );
 

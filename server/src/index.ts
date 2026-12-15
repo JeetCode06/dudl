@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { Server } from "socket.io";
 import { config } from "./config";
 import { broadcastRoom } from "./handlers/context";
+import { registerChatHandlers } from "./handlers/chat";
 import { registerDrawHandlers } from "./handlers/draw";
 import { registerGameHandlers } from "./handlers/game";
 import { registerRoomHandlers } from "./handlers/room";
@@ -37,6 +38,9 @@ const rooms: RoomManager = new RoomManager((code) => ({
     rooms.get(code)?.canvas.clear();
     io.to(code).emit("draw:clear");
   },
+  onChatMessage(message) {
+    io.to(code).emit("chat:message", message);
+  },
 }));
 
 io.on("connection", (socket) => {
@@ -44,6 +48,7 @@ io.on("connection", (socket) => {
   registerRoomHandlers(io, socket, rooms);
   registerDrawHandlers(io, socket, rooms);
   registerGameHandlers(io, socket, rooms);
+  registerChatHandlers(io, socket, rooms);
   socket.on("disconnect", (reason) => {
     console.log(`[disconnect] ${socket.id} (${reason})`);
   });

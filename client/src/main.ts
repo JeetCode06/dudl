@@ -14,6 +14,7 @@ import { syncBoardWithServer } from "./canvas/sync";
 import { byId } from "./dom";
 import { socket } from "./socket";
 import { loadNickname, saveNickname } from "./storage";
+import { appendChatMessage, bindChat, clearChat, updateChatInput } from "./views/chat";
 import { setConnectionState } from "./views/connection";
 import { bindGame, renderGame, resetGameView, setGameError } from "./views/game";
 import {
@@ -54,6 +55,7 @@ function render(): void {
   const { state, playerId, secret } = session;
   renderRoom(state, playerId);
   renderGame(state, playerId, secret);
+  updateChatInput(state, playerId, socket.connected);
   board.setEnabled(state.game.phase === "drawing" && state.game.drawerId === playerId);
 }
 
@@ -70,6 +72,7 @@ function exitRoom(message?: string): void {
   setRoomInUrl(null);
   board.clear();
   resetGameView();
+  clearChat();
   hideRoom();
   showLobby(message);
 }
@@ -128,6 +131,12 @@ bindGame({
   onReturnToLobby() {
     socket.emit("game:returnToLobby");
   },
+});
+
+bindChat((text) => socket.emit("chat:send", text));
+
+socket.on("chat:message", (message) => {
+  if (session) appendChatMessage(message, session.playerId);
 });
 
 socket.on("connect", () => {

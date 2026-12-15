@@ -20,6 +20,12 @@ export const DEFAULT_GAME_SETTINGS: Readonly<GameSettings> = {
 
 export const MIN_PLAYERS_TO_START = 2;
 
+export interface TurnScore {
+  playerId: string;
+  nickname: string;
+  points: number;
+}
+
 /** Game information visible to every player. Never contains the secret word while it is being drawn. */
 export interface GameState {
   phase: GamePhase;
@@ -34,6 +40,10 @@ export interface GameState {
   /** The answer, shown once the turn has ended. */
   revealedWord: string | null;
   turnEndReason: TurnEndReason | null;
+  /** Players who have guessed the word this turn, in the order they guessed. */
+  guessedIds: string[];
+  /** Points earned in the turn that just ended (reveal phase only), highest first. */
+  turnScores: TurnScore[] | null;
   /** Milliseconds left in the current phase at the moment the state was sent. */
   phaseEndsIn: number | null;
   /** Total length of the current phase in milliseconds. */

@@ -236,12 +236,27 @@ input:focus-visible {
 
 .game-layout {
   /* Board width is limited by the viewport height so the 4:3 board and the toolbar stay on screen. */
-  --board-width: min(calc(100% - 16rem), calc((100dvh - 25rem) * 4 / 3));
+  --side: 15rem;
+  --chat: 19rem;
+  --board-width: min(calc(100% - var(--side) - var(--chat) - 2rem), calc((100dvh - 25rem) * 4 / 3));
   display: grid;
-  grid-template-columns: 15rem minmax(0, var(--board-width));
+  grid-template-columns: var(--side) minmax(0, var(--board-width)) var(--chat);
+  grid-template-areas: "players board chat";
   justify-content: center;
   gap: 1rem;
   align-items: start;
+}
+
+.players-panel {
+  grid-area: players;
+}
+
+.board-panel {
+  grid-area: board;
+}
+
+.chat-panel {
+  grid-area: chat;
 }
 
 .section-title {
@@ -363,6 +378,7 @@ input:focus-visible {
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .word-display {
@@ -604,6 +620,157 @@ input:focus-visible {
 
 /* Small screens: board first, players below */
 
+/* Chat */
+
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  /* The board column decides the row height; the chat fills it and scrolls. */
+  contain: size;
+  min-height: 18rem;
+  padding: 1rem;
+}
+
+.chat-log {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.92rem;
+  overscroll-behavior: contain;
+}
+
+.chat-msg {
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.chat-author {
+  font-weight: 700;
+  margin-right: 0.35rem;
+}
+
+.chat-author::after {
+  content: ":";
+}
+
+.chat-msg.is-self .chat-author {
+  color: var(--primary);
+}
+
+.chat-msg.scope-guessed {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.chat-msg.correct {
+  background: #d1fae5;
+  color: var(--success);
+  font-weight: 700;
+}
+
+.chat-msg.close {
+  background: #fef3c7;
+  color: #92400e;
+  font-weight: 600;
+}
+
+.chat-msg.system {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.chat-msg.system.tone-success {
+  color: var(--success);
+}
+
+.chat-msg.system.tone-warning {
+  color: #b45309;
+}
+
+.chat-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.chat-form[data-mode="guessed"] input {
+  border-color: #6ee7b7;
+  background: #f0fdf4;
+}
+
+/* Ranking and guesses in the player list */
+
+.player-rank {
+  min-width: 1.6rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.player-rank:empty {
+  display: none;
+}
+
+.player.has-guessed {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+}
+
+/* Turn results in the reveal overlay */
+
+.turn-scores {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  width: min(18rem, 100%);
+  max-height: 9rem;
+  overflow-y: auto;
+  font-size: 0.92rem;
+}
+
+.turn-scores li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.2rem 0;
+  color: var(--muted);
+}
+
+.turn-scores li.scored {
+  color: var(--text);
+}
+
+.turn-points {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-scores li.scored .turn-points {
+  color: var(--success);
+}
+
+/* Medium screens: board on the left, players and chat stacked on the right */
+
+@media (max-width: 1180px) {
+  .game-layout {
+    --board-width: min(calc(100% - var(--chat) - 1rem), calc((100dvh - 25rem) * 4 / 3));
+    grid-template-columns: minmax(0, var(--board-width)) var(--chat);
+    grid-template-areas:
+      "board players"
+      "board chat";
+    grid-template-rows: auto 1fr;
+  }
+}
+
+/* Small screens: one column */
+
 @media (max-width: 760px) {
   .container {
     padding: 0.75rem;
@@ -611,10 +778,16 @@ input:focus-visible {
 
   .game-layout {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "board"
+      "chat"
+      "players";
+    grid-template-rows: none;
   }
 
-  .board-panel {
-    order: -1;
+  .chat-panel {
+    contain: none;
+    height: 18rem;
   }
 
   .palette {

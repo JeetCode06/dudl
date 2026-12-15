@@ -17,7 +17,7 @@ dudl/
 ├── shared/   # socket event types + constants used by both sides
 ├── server/   # game server (source of truth for all game state)
 ├── client/   # browser app (canvas, chat, lobby UI)
-└── docs/     # design notes and event reference
+└── docs/     # design notes (see docs/scoring.md for the scoring formula)
 ```
 
 ## Running locally

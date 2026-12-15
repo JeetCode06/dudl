@@ -1,3 +1,4 @@
+export * from "./chat";
 export * from "./constants";
 export * from "./drawing";
 export * from "./events";

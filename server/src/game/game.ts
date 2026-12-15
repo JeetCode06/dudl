@@ -2,13 +2,18 @@ import { randomInt } from "node:crypto";
 import {
   DEFAULT_GAME_SETTINGS,
   MIN_PLAYERS_TO_START,
+  type ChatMessage,
   type GamePhase,
   type GameSecret,
   type GameSettings,
   type GameState,
   type TurnEndReason,
+  type TurnScore,
 } from "@dudl/shared";
+import { nextMessageId, systemMessage } from "../chat";
 import type { Player } from "../rooms";
+import { containsAnswer, isCloseGuess, isCorrectGuess } from "./guess";
+import { drawerPoints, guesserPoints } from "./scoring";
 import { maskWord, pickWords } from "./words";
 
 /** Side effects the game needs from the networking layer. */
@@ -19,17 +24,34 @@ export interface GameHooks {
   onSecret(playerId: string, secret: GameSecret): void;
   /** A new turn started and the canvas must be cleared for everyone. */
   onCanvasCleared(): void;
+  /** Post a message to everyone in the room's chat. */
+  onChatMessage(message: ChatMessage): void;
 }
+
+/** How a chat message should be handled, decided by the game. */
+export type GuessOutcome =
+  /** Not a guessing phase: deliver to everyone. */
+  | { kind: "chat" }
+  /** A wrong guess: deliver to everyone. */
+  | { kind: "wrong" }
+  /** A wrong guess one typo away: deliver to everyone and privately hint the sender. */
+  | { kind: "close" }
+  /** Correct: the text is hidden; the game has already announced the guess. */
+  | { kind: "correct"; points: number }
+  /** Contains the answer but is not a clean guess: show only to the sender. */
+  | { kind: "hidden" }
+  /** Sender already knows the word: deliver only to others who know it. */
+  | { kind: "knowsWord" };
 
 /**
  * Server-side state machine for one room's game.
  *
  *   lobby → choosing → drawing → reveal → choosing → … → gameOver → lobby
  *
- * The server is the single source of truth for the phase, drawer, secret word
- * and timers. Methods called in response to a client request do not broadcast;
- * the caller broadcasts once afterwards. Timer-driven transitions broadcast
- * through `hooks.onStateChanged`.
+ * The server is the single source of truth for the phase, drawer, secret word,
+ * scores and timers. Methods called in response to a client request do not
+ * broadcast state; the caller broadcasts once afterwards. Timer-driven
+ * transitions broadcast through `hooks.onStateChanged`.
  */
 export class Game {
   readonly settings: GameSettings;
@@ -43,7 +65,9 @@ export class Game {
   private queue: string[] = [];
   private choices: string[] = [];
   private word: string | null = null;
-  private lastTurn: { word: string | null; reason: TurnEndReason } | null = null;
+  /** Points earned by each player who guessed this turn, in guess order. */
+  private readonly guesses = new Map<string, number>();
+  private lastTurn: { word: string | null; reason: TurnEndReason; scores: TurnScore[] } | null = null;
   private readonly usedWords = new Set<string>();
 
   private deadline: number | null = null;
@@ -73,8 +97,15 @@ export class Game {
     return this.phase === "drawing" && this.drawerId === playerId;
   }
 
+  /** Players currently in the room who know the word: the drawer and correct guessers. */
+  playersWhoKnowWord(): string[] {
+    if (this.phase !== "drawing" || !this.drawerId) return [];
+    return [this.drawerId, ...this.guesses.keys()].filter((id) => this.players.has(id));
+  }
+
   toState(now = Date.now()): GameState {
     const revealing = this.phase === "reveal";
+    const showGuesses = this.phase === "drawing" || revealing;
     return {
       phase: this.phase,
       round: this.round,
@@ -84,6 +115,8 @@ export class Game {
       wordMask: this.phase === "drawing" && this.word ? maskWord(this.word) : null,
       revealedWord: revealing ? (this.lastTurn?.word ?? null) : null,
       turnEndReason: revealing ? (this.lastTurn?.reason ?? null) : null,
+      guessedIds: showGuesses ? [...this.guesses.keys()] : [],
+      turnScores: revealing ? (this.lastTurn?.scores ?? null) : null,
       phaseEndsIn: this.deadline === null ? null : Math.max(0, this.deadline - now),
       phaseDuration: this.phaseDuration,
     };
@@ -114,6 +147,31 @@ export class Game {
     return true;
   }
 
+  /**
+   * Classifies a chat message. During the drawing phase a guesser's message is
+   * checked against the word; a correct guess scores points and may end the turn.
+   */
+  submitGuess(playerId: string, text: string): GuessOutcome {
+    if (this.phase !== "drawing" || !this.word || !this.drawerId) return { kind: "chat" };
+    if (playerId === this.drawerId || this.guesses.has(playerId)) return { kind: "knowsWord" };
+
+    if (isCorrectGuess(text, this.word)) {
+      const timeLeft = (this.deadline ?? Date.now()) - Date.now();
+      const points = guesserPoints(timeLeft, this.settings.drawTimeSec * 1000);
+      this.guesses.set(playerId, points);
+      const player = this.players.get(playerId);
+      if (player) {
+        player.score += points;
+        this.hooks.onChatMessage({ id: nextMessageId(), kind: "correct", playerId, nickname: player.nickname });
+      }
+      if (this.everyoneGuessed()) this.endTurn("allGuessed");
+      return { kind: "correct", points };
+    }
+    if (containsAnswer(text, this.word)) return { kind: "hidden" };
+    if (isCloseGuess(text, this.word)) return { kind: "close" };
+    return { kind: "wrong" };
+  }
+
   returnToLobby(): boolean {
     if (this.phase !== "gameOver") return false;
     this.clearTimer();
@@ -139,15 +197,34 @@ export class Game {
     }
     if (playerId === this.drawerId && (this.phase === "choosing" || this.phase === "drawing")) {
       this.endTurn("drawerLeft");
+      return;
     }
+    // The last guesser who had not guessed yet may have left.
+    if (this.phase === "drawing" && this.everyoneGuessed()) this.endTurn("allGuessed");
   }
 
-  /** Ends the current turn and reveals the word. */
+  /** Ends the current turn, awards the drawer's points and reveals the word. */
   endTurn(reason: TurnEndReason): void {
     if (this.phase !== "choosing" && this.phase !== "drawing") return;
-    this.lastTurn = { word: this.word, reason };
+
+    const word = this.word;
+    const drawer = this.drawerId ? this.players.get(this.drawerId) : undefined;
+    const guessers = [...this.players.keys()].filter((id) => id !== this.drawerId);
+    const drawerScore = drawer ? drawerPoints(this.guesses.size, guessers.length) : 0;
+    if (drawer) drawer.score += drawerScore;
+
+    const scores: TurnScore[] = [...this.players.values()]
+      .map((p) => ({
+        playerId: p.id,
+        nickname: p.nickname,
+        points: p.id === this.drawerId ? drawerScore : (this.guesses.get(p.id) ?? 0),
+      }))
+      .sort((a, b) => b.points - a.points);
+
+    this.lastTurn = { word, reason, scores };
     this.word = null;
     this.choices = [];
+    if (word) this.hooks.onChatMessage(systemMessage(`The word was "${word}".`));
     this.setPhase("reveal", this.settings.revealTimeSec, () => this.startNextTurn());
   }
 
@@ -165,6 +242,7 @@ export class Game {
       return;
     }
     this.queue = [...this.players.keys()];
+    this.hooks.onChatMessage(systemMessage(`Round ${this.round} of ${this.settings.rounds}.`));
     this.startNextTurn();
   }
 
@@ -180,6 +258,7 @@ export class Game {
     this.drawerId = next;
     this.word = null;
     this.lastTurn = null;
+    this.guesses.clear();
     this.choices = pickWords(this.settings.wordChoices, this.usedWords);
 
     this.setPhase("choosing", this.settings.chooseTimeSec, () => {
@@ -195,7 +274,10 @@ export class Game {
     this.usedWords.add(word);
     this.choices = [];
     this.setPhase("drawing", this.settings.drawTimeSec, () => this.endTurn("timeUp"));
-    if (this.drawerId) this.hooks.onSecret(this.drawerId, { turnId: this.turnId, kind: "word", word });
+    if (!this.drawerId) return;
+    this.hooks.onSecret(this.drawerId, { turnId: this.turnId, kind: "word", word });
+    const drawer = this.players.get(this.drawerId);
+    if (drawer) this.hooks.onChatMessage(systemMessage(`${drawer.nickname} is drawing now.`));
   }
 
   private endGame(): void {
@@ -206,6 +288,12 @@ export class Game {
     this.choices = [];
     this.queue = [];
     this.lastTurn = null;
+    this.guesses.clear();
+  }
+
+  private everyoneGuessed(): boolean {
+    const guessers = [...this.players.keys()].filter((id) => id !== this.drawerId);
+    return guessers.length > 0 && guessers.every((id) => this.guesses.has(id));
   }
 
   // Timer
