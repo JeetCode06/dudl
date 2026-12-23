@@ -12,7 +12,7 @@ export class PostgresStore implements GameStore {
   private readonly pool: pg.Pool;
 
   constructor(connectionString: string) {
-    this.pool = new pg.Pool({ connectionString, max: 5, idleTimeoutMillis: 30_000 });
+    this.pool = new pg.Pool({ connectionString: strictSsl(connectionString), max: 5, idleTimeoutMillis: 30_000 });
     // An idle connection dropped by the database must not crash the process.
     this.pool.on("error", (err) => console.error("[db] idle client error:", err.message));
   }
@@ -53,5 +53,23 @@ export class PostgresStore implements GameStore {
 
   async close(): Promise<void> {
     await this.pool.end();
+  }
+}
+
+/**
+ * Hosted databases such as Neon give URLs with `sslmode=require`. The pg
+ * driver currently treats that as `verify-full` (encrypt and check the
+ * server's certificate) but will weaken it in its next major version, and
+ * warns about it on every start. Asking for `verify-full` explicitly keeps the
+ * stronger check and silences the warning.
+ */
+export function strictSsl(connectionString: string): string {
+  try {
+    const url = new URL(connectionString);
+    const mode = url.searchParams.get("sslmode");
+    if (mode === "require" || mode === "prefer" || mode === "verify-ca") url.searchParams.set("sslmode", "verify-full");
+    return url.toString();
+  } catch {
+    return connectionString;
   }
 }

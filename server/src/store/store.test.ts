@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import { MemoryStore } from "./memory";
-import { PostgresStore } from "./postgres";
+import { PostgresStore, strictSsl } from "./postgres";
 import { SqliteStore } from "./sqlite";
 import type { GameRecord, GameStore } from "./types";
 
@@ -73,3 +73,16 @@ storeContract(
   },
   { skip: pgUrl ? false : "set TEST_DATABASE_URL to run against PostgreSQL" },
 );
+
+describe("strictSsl", () => {
+  test("upgrades weaker sslmode values to verify-full and keeps other parameters", () => {
+    const url = strictSsl("postgresql://u:p@db.example.com/neondb?sslmode=require&channel_binding=require");
+    assert.equal(new URL(url).searchParams.get("sslmode"), "verify-full");
+    assert.equal(new URL(url).searchParams.get("channel_binding"), "require");
+  });
+
+  test("leaves URLs without sslmode, or with disable, unchanged", () => {
+    assert.equal(strictSsl("postgres://postgres@localhost:5433/dudl"), "postgres://postgres@localhost:5433/dudl");
+    assert.match(strictSsl("postgres://h/db?sslmode=disable"), /sslmode=disable/);
+  });
+});

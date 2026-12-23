@@ -1,7 +1,8 @@
 import { io, type Socket } from "socket.io-client";
 import type { ClientToServerEvents, ServerToClientEvents } from "@dudl/shared";
 
-export const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001";
+/** Without a trailing slash, so paths can be appended safely. */
+export const SERVER_URL = (import.meta.env.VITE_SERVER_URL ?? "http://localhost:3001").replace(/\/+$/, "");
 
 export type GameClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 

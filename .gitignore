@@ -8,9 +8,6 @@ dist/
 
 server/data/
 
-# Committed at project completion
-docs/DEVLOG.md
-
 .DS_Store
 Thumbs.db
 .vscode/*

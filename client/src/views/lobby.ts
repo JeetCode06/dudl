@@ -16,6 +16,11 @@ const watchButton = byId<HTMLButtonElement>("watch-button");
 const errorEl = byId<HTMLParagraphElement>("lobby-error");
 const publicList = byId<HTMLUListElement>("public-room-list");
 const publicEmpty = byId<HTMLParagraphElement>("public-rooms-empty");
+const wakeNotice = byId<HTMLParagraphElement>("wake-notice");
+
+/** Seconds without a connection before the "waking up" notice appears. */
+const WAKE_NOTICE_DELAY_MS = 3000;
+let wakeTimer: ReturnType<typeof setTimeout> | null = null;
 
 let busy = false;
 let online = false;
@@ -134,4 +139,12 @@ export function setLobbyBusy(value: boolean): void {
 export function setLobbyOnline(value: boolean): void {
   online = value;
   syncButtons();
+  // A free-tier server sleeps when idle; explain the wait instead of looking broken.
+  if (value) {
+    if (wakeTimer) clearTimeout(wakeTimer);
+    wakeTimer = null;
+    wakeNotice.hidden = true;
+  } else {
+    wakeTimer ??= setTimeout(() => (wakeNotice.hidden = false), WAKE_NOTICE_DELAY_MS);
+  }
 }

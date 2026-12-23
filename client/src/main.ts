@@ -225,9 +225,15 @@ socket.on("chat:message", (message) => {
 
 socket.on("rooms:public", (rooms) => renderPublicRooms(rooms));
 
+/** False until the first successful connection, while the server may still be starting. */
+let hasConnected = false;
+
 socket.on("connect", () => {
+  hasConnected = true;
   setConnectionState("connected");
   setLobbyOnline(true);
+  // The first load may have happened while the server was still starting.
+  if (!session) void loadLeaderboard();
   // Back online: reclaim the seat this tab was in (after a dropped connection or a refresh).
   const seat = session ? { code: session.state.code, token: session.token } : loadSeat();
   if (seat) rejoin(seat);
@@ -244,7 +250,8 @@ socket.on("disconnect", () => {
 });
 
 socket.on("connect_error", () => {
-  setConnectionState("disconnected");
+  // Until the first connection succeeds the server may just be starting up.
+  setConnectionState(hasConnected ? "disconnected" : "connecting");
   setLobbyOnline(false);
 });
 

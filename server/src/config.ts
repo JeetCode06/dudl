@@ -15,7 +15,8 @@ export const config = {
   port: readPort(process.env.PORT, 3001),
   clientOrigins: (process.env.CLIENT_ORIGIN ?? "http://localhost:5173")
     .split(",")
-    .map((origin) => origin.trim())
+    // Browsers send origins without a trailing slash, so "https://x.dev/" would never match.
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
     .filter(Boolean),
   /** How long a disconnected player's seat is held. Lowered in tests. */
   reconnectGraceMs: Number(process.env.RECONNECT_GRACE_MS ?? DEFAULT_RECONNECT_GRACE_MS),

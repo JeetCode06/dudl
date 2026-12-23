@@ -1559,3 +1559,9 @@ input:focus-visible {
     transform: translateY(-6px);
   }
 }
+
+/* Shown while a sleeping server starts up */
+
+.wake-notice {
+  margin: 0 0 1rem;
+}

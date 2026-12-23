@@ -2,6 +2,8 @@
 
 A real-time multiplayer drawing and guessing game: one player draws a secret word, everyone else races to guess it in chat. Built for the GDSC NIT Calicut web development induction (Problem 5).
 
+**Play:** _link added after deployment_
+
 ## Features
 
 - **Rooms:** create a room or join with a 6-character code or invite link; any number of rooms run independently.
@@ -34,7 +36,7 @@ dudl/
 ├── shared/   # socket event types + constants used by both sides
 ├── server/   # game server (source of truth for all game state)
 ├── client/   # browser app (canvas, chat, lobby UI)
-└── docs/     # scoring.md (scoring formula), security.md (validation, limits, filter, fair play)
+└── docs/     # api.md (events + HTTP), scoring.md, security.md, DEVLOG.md (build log)
 ```
 
 ## Running locally
@@ -85,3 +87,27 @@ GET /api/leaderboard?limit=10
 ```
 
 `limit` is 1–50 (default 10). Only `GET` is accepted; games are recorded by the server itself, never through the API.
+
+## API
+
+Every Socket.IO event and HTTP endpoint, with payloads, is documented in [`docs/api.md`](docs/api.md).
+
+## Deployment
+
+```
+Browser ──HTTPS──▶ Cloudflare Pages (static client, global CDN)
+   │
+   └──WebSocket──▶ Render web service, Singapore (Node + Socket.IO)
+                        │
+                        └──TLS──▶ Neon PostgreSQL (leaderboard)
+```
+
+| Part | Host | Settings |
+| --- | --- | --- |
+| Server | [Render](https://render.com), free web service | Defined in [`render.yaml`](render.yaml): build `npm ci && npm run build -w server`, start `npm start -w server`, health check `/health`. Set `CLIENT_ORIGIN` and `DATABASE_URL` in the dashboard |
+| Database | [Neon](https://neon.com), free plan | Copy the connection string into Render's `DATABASE_URL`. Tables are created on first start |
+| Client | [Cloudflare Pages](https://pages.cloudflare.com) | Build `npm run build -w client`, output `client/dist`, variable `VITE_SERVER_URL` = the Render URL |
+
+Node 22 is pinned for both builds in [`.nvmrc`](.nvmrc).
+
+Render's free plan stops the server after 15 minutes without traffic; the next visit waits about a minute while it starts, and the page explains this. To keep it awake (for example during evaluation), add a repository variable `SERVER_URL` with the Render URL: the [`keep-awake`](.github/workflows/keep-awake.yml) workflow then pings it every 10 minutes. Restarting the server ends any games in progress; the leaderboard is kept in the database.

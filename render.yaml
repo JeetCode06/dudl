@@ -1,0 +1,28 @@
+# Render Blueprint for the game server. In the Render dashboard:
+# New → Blueprint → pick this repository. Values marked sync: false are asked for once.
+services:
+  - type: web
+    name: dudl-server
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci && npm run build -w server
+    startCommand: npm start -w server
+    healthCheckPath: /health
+    autoDeploy: true
+    # Only client changes? Skip the server redeploy.
+    buildFilter:
+      paths:
+        - server/**
+        - shared/**
+        - package.json
+        - package-lock.json
+        - .nvmrc
+        - render.yaml
+    envVars:
+      # The deployed client URL, e.g. https://dudl.pages.dev (comma-separate several)
+      - key: CLIENT_ORIGIN
+        sync: false
+      # Neon (or any PostgreSQL) connection string
+      - key: DATABASE_URL
+        sync: false
