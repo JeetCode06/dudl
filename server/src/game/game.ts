@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import {
   DEFAULT_GAME_SETTINGS,
   MIN_PLAYERS_TO_START,
+  levelForRound,
   type ChatMessage,
   type EditableSettings,
   type GameOverReason,
@@ -17,7 +18,7 @@ import { nextMessageId, systemMessage } from "../chat";
 import type { Player } from "../rooms";
 import { containsAnswer, isCloseGuess, isCorrectGuess } from "./guess";
 import { drawerPoints, guesserPoints } from "./scoring";
-import { DEFAULT_WORDS, WORD_LEVELS, WORDS, letterPositions, levelOf, maskWord, maxHints, pickWords } from "./words";
+import { WORDS, letterPositions, maskWord, maxHints, pickWords } from "./words";
 
 /** Side effects the game needs from the networking layer. */
 export interface GameHooks {
@@ -122,7 +123,7 @@ export class Game {
   /** Private information a player should have right now, e.g. after reconnecting. */
   secretFor(playerId: string): GameSecret | null {
     if (this.phase === "choosing" && playerId === this.drawerId) {
-      return this.choicesSecret();
+      return { turnId: this.turnId, kind: "choices", words: [...this.choices] };
     }
     if (this.phase === "drawing" && this.word && (playerId === this.drawerId || this.guesses.has(playerId))) {
       return { turnId: this.turnId, kind: "word", word: this.word };
@@ -359,7 +360,7 @@ export class Game {
       this.beginDrawing(this.choices[randomInt(this.choices.length)]!);
     });
     this.hooks.onCanvasCleared();
-    this.hooks.onSecret(next, this.choicesSecret());
+    this.hooks.onSecret(next, { turnId: this.turnId, kind: "choices", words: [...this.choices] });
   }
 
   private beginDrawing(word: string): void {
@@ -391,29 +392,13 @@ export class Game {
     this.hooks.onGameOver?.(this.standings, reason, this.settings.rounds);
   }
 
-  private choicesSecret(): GameSecret {
-    return { turnId: this.turnId, kind: "choices", words: [...this.choices], levels: this.choices.map(levelOf) };
-  }
-
-  /**
-   * The words offered to the drawer. With built-in words on "any" difficulty,
-   * the offer cycles through the levels (one easy, one medium, one hard).
-   */
+  /** The words offered to the drawer: built-in words of this round's level, plus any custom words. */
   private dealChoices(): string[] {
-    const { wordSource, difficulty, wordChoices } = this.currentSettings;
+    const { wordSource, difficulty, wordChoices, rounds } = this.currentSettings;
     const custom = wordSource === "default" ? [] : this.customWords;
-    const builtIn = difficulty === "any" ? DEFAULT_WORDS : WORDS[difficulty];
-
     if (wordSource === "custom" && custom.length > 0) return pickWords(wordChoices, this.usedWords, custom);
-    if (custom.length > 0) return pickWords(wordChoices, this.usedWords, [...custom, ...builtIn]);
-    if (difficulty !== "any") return pickWords(wordChoices, this.usedWords, builtIn);
-
-    const words: string[] = [];
-    for (let i = 0; i < wordChoices; i++) {
-      const level = WORD_LEVELS[i % WORD_LEVELS.length]!;
-      words.push(...pickWords(1, new Set([...this.usedWords, ...words]), WORDS[level]));
-    }
-    return words;
+    const builtIn = WORDS[levelForRound(difficulty, this.round, rounds)];
+    return pickWords(wordChoices, this.usedWords, [...custom, ...builtIn]);
   }
 
   /**

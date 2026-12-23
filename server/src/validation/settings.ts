@@ -2,10 +2,10 @@ import {
   DRAW_TIME_OPTIONS,
   HINT_OPTIONS,
   ROUND_OPTIONS,
-  WORD_DIFFICULTIES,
+  WORD_LEVELS,
   WORD_SOURCES,
   type EditableSettings,
-  type WordDifficulty,
+  type WordLevel,
   type WordSource,
 } from "@dudl/shared";
 import { getField } from "./payload";
@@ -24,7 +24,7 @@ export function parseSettingsUpdate(payload: unknown): Partial<EditableSettings>
   const drawTimeSec = pick(getField(payload, "drawTimeSec"), DRAW_TIME_OPTIONS);
   const hints = pick(getField(payload, "hints"), HINT_OPTIONS);
   const wordSource = pick<WordSource>(getField(payload, "wordSource"), WORD_SOURCES);
-  const difficulty = pick<WordDifficulty>(getField(payload, "difficulty"), WORD_DIFFICULTIES);
+  const difficulty = pick<WordLevel>(getField(payload, "difficulty"), WORD_LEVELS);
   const isPublic = getField(payload, "isPublic");
 
   if (rounds !== undefined) changes.rounds = rounds;

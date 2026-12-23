@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import type { WordLevel } from "@dudl/shared";
+import { WORD_LEVELS, type WordLevel } from "@dudl/shared";
 
 /**
  * Built-in words by difficulty. Kept on the server so clients never receive them.
@@ -63,17 +63,8 @@ export const WORDS: Readonly<Record<WordLevel, readonly string[]>> = {
   ],
 };
 
-export const WORD_LEVELS: readonly WordLevel[] = ["easy", "medium", "hard"];
-
 /** Every built-in word. */
 export const DEFAULT_WORDS: readonly string[] = WORD_LEVELS.flatMap((level) => WORDS[level]);
-
-const LEVEL_OF = new Map<string, WordLevel>(WORD_LEVELS.flatMap((level) => WORDS[level].map((word) => [word, level] as const)));
-
-/** The difficulty of a built-in word, or null for a custom word. */
-export function levelOf(word: string): WordLevel | null {
-  return LEVEL_OF.get(word) ?? null;
-}
 
 /**
  * Picks `count` distinct random words, avoiding words already used in this

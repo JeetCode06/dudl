@@ -3,7 +3,8 @@ import {
   HINT_OPTIONS,
   MIN_PLAYERS_TO_START,
   ROUND_OPTIONS,
-  WORD_DIFFICULTIES,
+  WORD_LEVELS,
+  levelForRound,
   parseWordList,
   type AckResult,
   type EditableSettings,
@@ -12,7 +13,6 @@ import {
   type Standing,
   type TurnEndReason,
   type TurnScore,
-  type WordDifficulty,
   type WordLevel,
   type WordSource,
 } from "@dudl/shared";
@@ -92,7 +92,7 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
   }
 
   roundLabel.textContent =
-    game.phase === "lobby" ? "Lobby" : game.phase === "gameOver" ? "Game over" : `Round ${game.round} of ${game.totalRounds}`;
+    game.phase === "lobby" ? "Lobby" : game.phase === "gameOver" ? "Game over" : roundText(game);
 
   if (game.phaseEndsIn !== null && game.phaseDuration !== null) countdown.start(game.phaseEndsIn, game.phaseDuration);
   else countdown.stop();
@@ -155,16 +155,8 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
       case "choosing": {
         if (isDrawer && mySecret?.kind === "choices") {
           const choices = createEl("div", { className: "word-choices" });
-          const showLevels = game.settings.difficulty === "any" && game.settings.wordSource !== "custom";
           mySecret.words.forEach((word, index) => {
-            const choice = button(word, "button word-choice", () => handlers?.onChooseWord(index));
-            // Optional chaining covers an older server during a deploy.
-            const level = mySecret.levels?.[index];
-            if (showLevels && level) {
-              choice.dataset.level = level;
-              choice.append(createEl("span", { className: "word-level", text: LEVEL_LABELS[level] }));
-            }
-            choices.append(choice);
+            choices.append(button(word, "button word-choice", () => handlers?.onChooseWord(index)));
           });
           return [createEl("h2", { text: "Choose a word to draw" }), choices];
         }
@@ -207,14 +199,20 @@ const WORD_SOURCE_LABELS: Record<WordSource, string> = {
   custom: "Custom only",
 };
 
-const DIFFICULTY_LABELS: Record<WordDifficulty, string> = {
-  any: "One of each",
-  easy: "Easy",
-  medium: "Medium",
+/** Lobby labels for the starting level: words get harder each round. */
+const DIFFICULTY_LABELS: Record<WordLevel, string> = {
+  easy: "Easy → Hard",
+  medium: "Medium → Hard",
   hard: "Hard",
 };
 
-const LEVEL_LABELS: Record<WordLevel, string> = { easy: "Easy", medium: "Medium", hard: "Hard" };
+/** "Round 2 of 3 · Medium". The level is left out when only custom words are used. */
+function roundText(game: RoomState["game"]): string {
+  const round = `Round ${game.round} of ${game.totalRounds}`;
+  if (game.settings.wordSource === "custom") return round;
+  const level = levelForRound(game.settings.difficulty, game.round, game.totalRounds);
+  return `${round} · ${level[0]!.toUpperCase()}${level.slice(1)}`;
+}
 
 function settingsSummary(state: RoomState): string {
   const { rounds, drawTimeSec, hints, wordSource, difficulty, isPublic } = state.game.settings;
@@ -223,7 +221,7 @@ function settingsSummary(state: RoomState): string {
     `${drawTimeSec} s to draw`,
     hints === 0 ? "no hints" : `${hints} ${hints === 1 ? "hint" : "hints"}`,
     WORD_SOURCE_LABELS[wordSource].toLowerCase(),
-    ...(wordSource === "custom" ? [] : [difficulty === "any" ? "mixed difficulty" : `${difficulty} words`]),
+    ...(wordSource === "custom" ? [] : [difficulty === "hard" ? "hard words" : `words go ${difficulty} to hard`]),
     isPublic ? "public room" : "private room",
   ].join(" · ");
 }
@@ -247,7 +245,7 @@ function renderSettingsForm(state: RoomState): HTMLElement {
     fields.append(
       selectField(
         "Difficulty",
-        WORD_DIFFICULTIES.map((v) => ({ value: v, label: DIFFICULTY_LABELS[v] })),
+        WORD_LEVELS.map((v) => ({ value: v, label: DIFFICULTY_LABELS[v] })),
         difficulty,
         (v) => update({ difficulty: v }),
       ),

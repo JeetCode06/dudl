@@ -198,7 +198,8 @@ Build log for dudl: what was done in each step, the decisions behind it, and pro
 
 ## Word difficulty (2026-12-24)
 
-- **What:** a Difficulty setting in the lobby: Easy, Medium, Hard, or One of each (the default). With One of each, the drawer is offered an easy, a medium and a hard word, each tagged with a coloured label, so they decide how brave to be.
+- **What:** the host picks a starting difficulty in the lobby: Easy → Hard (the default), Medium → Hard, or Hard. Built-in words start at that level and get harder as the rounds go on, so the last round is hard. In a 3-round game starting easy, the rounds go easy, medium, hard; 5 rounds go easy, easy, medium, medium, hard. The current level shows next to the round number ("Round 2 of 3 · Medium").
+- **How:** `levelForRound()` in `shared/src/game.ts` works out the level from the starting level, the round and the number of rounds. The server uses it to pick words and the client uses the same function for the label, so the two can never disagree.
 - **Words:** the built-in list is now split into three lists: 152 easy (single objects anyone can draw), 188 medium (less obvious things, places and actions) and 130 new hard words (ideas, events and sayings such as "black hole", "brain freeze", "all-nighter" and "spill the beans").
-- Difficulty applies to built-in words only. In a custom-only game the setting is hidden; in a mixed game the custom words are added to the built-in words of the chosen level.
-- Scoring is unchanged: harder words are their own reward.
+- Difficulty applies to built-in words only. In a custom-only game the setting is hidden; in a mixed game the custom words are added to the built-in words of the round's level.
+- Scoring is unchanged.

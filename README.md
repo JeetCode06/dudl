@@ -11,7 +11,7 @@ A real-time multiplayer drawing and guessing game: one player draws a secret wor
 - **Turns:** everyone draws once per round and picks one of three words; the others see only blanks, with optional hint letters revealed over time.
 - **Guessing chat:** correct guesses are hidden and announced, near misses get a private "close!" hint, and players who already know the word can only talk to each other.
 - **Scoring:** earlier guesses earn more; the drawer earns a share based on how many guessed. See [`docs/scoring.md`](docs/scoring.md).
-- **Settings:** the host picks rounds, draw time, hints, word difficulty (easy, medium, hard, or one of each for the drawer to choose from) and the word list (built-in, their own custom words, or both).
+- **Settings:** the host picks rounds, draw time, hints, word difficulty (start easy, medium or hard; words get harder every round) and the word list (built-in, their own custom words, or both).
 - **Results:** a podium and final standings, then play again. Every completed game counts towards the all-time **leaderboard** on the home screen.
 - **Spectators:** watch any room, even a full one. Spectators never learn the word and can switch to playing at any time.
 
