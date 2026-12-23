@@ -66,7 +66,7 @@ function hexToRgb(hex: string): [number, number, number] {
  * region by one pixel so the anti-aliased edges of lines are covered too
  * (otherwise a faint halo stays visible around filled shapes).
  */
-export function floodFill(ctx: CanvasRenderingContext2D, px: number, py: number, hex: string): void {
+function floodFill(ctx: CanvasRenderingContext2D, px: number, py: number, hex: string): void {
   const { width, height } = ctx.canvas;
   if (width === 0 || height === 0) return;
   const startX = Math.min(width - 1, Math.max(0, Math.floor(px)));

@@ -2,7 +2,7 @@ import type { GameOverReason, LeaderboardEntry, Standing } from "@dudl/shared";
 import type { GameRecord, GameStore } from "./store";
 
 /** Games with fewer finishers than this are not recorded. */
-export const MIN_PLAYERS_TO_RECORD = 2;
+const MIN_PLAYERS_TO_RECORD = 2;
 
 /**
  * Records finished games and serves the all-time leaderboard. Results are

@@ -153,7 +153,7 @@ Build log for dudl: what was done in each step, the decisions behind it, and pro
 
 - **A long-running server is required.** Rooms live in memory and every player holds a WebSocket open, so serverless function hosts would need a rewrite. Render runs a normal Node process.
 - **Postgres outside the server.** Render's free disk is wiped on every restart, so the leaderboard lives in Neon.
-- **Client on a CDN, separate from the server.** The page loads instantly even while the free server is waking up, and shows a notice explaining the wait. An optional GitHub Actions job pings `/health` to keep the server awake during evaluation.
+- **Client on a CDN, separate from the server.** The page loads instantly even while the free server is waking up, and shows a notice explaining the wait.
 - **Configuration as code:** `render.yaml` describes the server and `wrangler.jsonc` the client; secrets (`DATABASE_URL`) are entered in the dashboard, never committed. The public server URL is set in the build command in `wrangler.jsonc`, since it ends up in the browser bundle anyway.
 
 **Notes / problems**
@@ -177,3 +177,10 @@ Build log for dudl: what was done in each step, the decisions behind it, and pro
 
 - Thicker outlines and shadows added height, so at 1280 × 720 the page scrolled. Shrinking the board made the toolbar wrap to three rows, which was worse; trimming spacing around the board fixed it.
 - A browser test searched the whole page source for the secret word and failed because the stylesheet contains words like "star". It now checks only what the guest can see.
+
+---
+
+## Custom domain and final cleanup (2026-12-23)
+
+- **Domain:** `playdudl.me`, free for a year through the GitHub Student Pack (Namecheap). Its nameservers point to Cloudflare, where the domain and `www` are attached to the Worker; the server's `CLIENT_ORIGIN` lists both. Nameserver changes took about 40 minutes to spread.
+- **Cleanup:** turned on TypeScript's `noUnusedLocals` and `noUnusedParameters` so unused code is a compile error, made values that were only used inside their own file private, removed a dead CSS rule and merged duplicates, fixed comments that no longer matched the code, and added a favicon and link-preview text.

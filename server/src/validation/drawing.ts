@@ -21,7 +21,7 @@ function parseStrokeId(value: unknown): string | null {
  * value a finite number inside the logical canvas. Values are rounded to one
  * decimal place.
  */
-export function parsePoints(value: unknown, maxPoints: number): number[] | null {
+function parsePoints(value: unknown, maxPoints: number): number[] | null {
   if (!Array.isArray(value)) return null;
   if (value.length === 0 || value.length % 2 !== 0 || value.length > maxPoints * 2) return null;
 

@@ -10,7 +10,7 @@ services:
     startCommand: npm start -w server
     healthCheckPath: /health
     autoDeploy: true
-    # Only client changes? Skip the server redeploy.
+    # Redeploy only when server-side code or configuration changes.
     buildFilter:
       paths:
         - server/**
@@ -20,7 +20,7 @@ services:
         - .nvmrc
         - render.yaml
     envVars:
-      # The deployed client URL, e.g. https://dudl.pages.dev (comma-separate several)
+      # Deployed client URL(s), comma-separated, e.g. https://playdudl.me,https://www.playdudl.me
       - key: CLIENT_ORIGIN
         sync: false
       # Neon (or any PostgreSQL) connection string

@@ -321,7 +321,7 @@ describe("Guessing", () => {
   });
 
   test("the drawer gets nothing if nobody guessed", () => {
-    const { game, players } = startDrawing();
+    const { players } = startDrawing();
     mock.timers.tick(drawTimeSec * SEC);
     assert.equal(players.get("alice")!.score, 0);
   });

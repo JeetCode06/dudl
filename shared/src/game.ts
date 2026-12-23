@@ -102,7 +102,7 @@ export interface PublicRoomSummary {
   totalRounds: number;
 }
 
-/** Information sent only to the current drawer. */
+/** Private information: word choices for the drawer, or the word for the drawer and correct guessers. */
 export type GameSecret =
   | { turnId: number; kind: "choices"; words: string[] }
   | { turnId: number; kind: "word"; word: string };

@@ -6,20 +6,29 @@ A real-time multiplayer drawing and guessing game: one player draws a secret wor
 
 ## Features
 
-- **Rooms:** create a room or join with a 6-character code or invite link; any number of rooms run independently.
-- **Real-time drawing:** colours, brush sizes, eraser and clear, with mouse or touch. Strokes are sent in 40 ms batches and late joiners receive the drawing so far.
-- **Turns:** every player draws once per round and picks one of three words; everyone else sees only blanks.
-- **Server-run game:** the server owns the word, timer, scores and turn order. The secret word is never sent to guessers.
-- **Guessing chat:** correct guesses are hidden, near misses get a private hint, and players who know the word can only talk to each other. See [`docs/scoring.md`](docs/scoring.md).
-- **Scoring:** earlier guesses earn more; the drawer earns a share based on how many guessed.
-- **Settings and results:** the host chooses rounds and draw time; the game ends with a podium, final standings and a play-again option.
-- **Resilience:** the turn moves on if the drawer leaves, host passes to the next player, and invalid messages are ignored without crashing the server.
-- **Spectators:** join any room just to watch, even when it is full of players. Spectators see the drawing and chat live, never learn the word, and can switch to playing (or back) at any time.
-- **Global leaderboard:** every completed game is saved to a database; the home screen shows the all-time top players (`GET /api/leaderboard`).
-- **Sound and motion:** synthesised sound effects (no audio files) with a mute button, and light animations that switch off for people who prefer reduced motion.
-- **Game look:** a bright cartoon theme with a doodle background, chunky buttons and a generated face for every player (made from their nickname, so no images are stored). Fonts are bundled with the site, so no requests go to third-party font servers.
-- **Safety:** per-player rate limits, a profanity filter for nicknames, chat and custom words, and validation of every message. See [`docs/security.md`](docs/security.md).
-- **Responsive:** three-column layout on desktop, stacked on tablets and phones.
+**Playing**
+- **Rooms:** create a room, or join with a 6-character code or invite link. Rooms can be private (code only) or public (listed on the home screen). Up to 12 players and 20 spectators each.
+- **Turns:** everyone draws once per round and picks one of three words; the others see only blanks, with optional hint letters revealed over time.
+- **Guessing chat:** correct guesses are hidden and announced, near misses get a private "close!" hint, and players who already know the word can only talk to each other.
+- **Scoring:** earlier guesses earn more; the drawer earns a share based on how many guessed. See [`docs/scoring.md`](docs/scoring.md).
+- **Settings:** the host picks rounds, draw time, hints and the word list (built-in, their own custom words, or both).
+- **Results:** a podium and final standings, then play again. Every completed game counts towards the all-time **leaderboard** on the home screen.
+- **Spectators:** watch any room, even a full one. Spectators never learn the word and can switch to playing at any time.
+
+**Drawing**
+- Colours, custom colour, brush sizes, eraser, fill, undo/redo and clear, with mouse, pen or touch.
+- Strokes stream live in 40 ms batches; anyone joining mid-turn receives the drawing so far.
+- Save any drawing as a PNG.
+
+**Reliability and safety**
+- **Server-run game:** the server owns the word, timer, scores and turn order. The word only ever goes to the drawer and to players who have guessed it.
+- **Reconnecting:** a refresh or dropped connection keeps your seat and score for 30 seconds. If the drawer leaves, the turn moves on; if the host leaves, the role passes on. The host can also kick players or hand over the role.
+- **Protection:** per-player rate limits, a profanity filter for nicknames, chat and custom words, and validation of every message. See [`docs/security.md`](docs/security.md).
+
+**Look and feel**
+- A bright cartoon theme with a generated face for every player (made from their nickname, so no images are stored).
+- Synthesised sound effects with a mute button, and animations that switch off for people who prefer reduced motion.
+- Works on desktop, tablet and phone. Fonts are bundled, so no third-party requests.
 
 ## Stack
 
@@ -96,7 +105,7 @@ Every Socket.IO event and HTTP endpoint, with payloads, is documented in [`docs/
 ## Deployment
 
 ```
-Browser ──HTTPS──▶ Cloudflare Workers static assets (client, global CDN)
+Browser ──HTTPS──▶ playdudl.me: Cloudflare Workers static assets (client, global CDN)
    │
    └──WebSocket──▶ Render web service, Singapore (Node + Socket.IO)
                         │
@@ -108,7 +117,8 @@ Browser ──HTTPS──▶ Cloudflare Workers static assets (client, global CD
 | Server | [Render](https://render.com), free web service | Defined in [`render.yaml`](render.yaml): build `npm ci && npm run build -w server`, start `npm start -w server`, health check `/health`. Set `CLIENT_ORIGIN` and `DATABASE_URL` in the dashboard |
 | Database | [Neon](https://neon.com), free plan | Copy the connection string into Render's `DATABASE_URL`. Tables are created on first start |
 | Client | [Cloudflare Workers](https://workers.cloudflare.com) (static assets, no server code) | Defined in [`wrangler.jsonc`](wrangler.jsonc): builds the client with `VITE_SERVER_URL` set to the Render URL and uploads `client/dist` |
+| Domain | `playdudl.me` (Namecheap, via the GitHub Student Pack) | DNS on Cloudflare; the domain and `www` are attached to the Worker. Both are listed in the server's `CLIENT_ORIGIN` |
 
 Node 22 is pinned for both builds in [`.nvmrc`](.nvmrc).
 
-Render's free plan stops the server after 15 minutes without traffic; the next visit waits about a minute while it starts, and the page explains this. To keep it awake (for example during evaluation), add a repository variable `SERVER_URL` with the Render URL: the [`keep-awake`](.github/workflows/keep-awake.yml) workflow then pings it every 10 minutes. Restarting the server ends any games in progress; the leaderboard is kept in the database.
+Render's free plan stops the server after 15 minutes without traffic; the next visit waits about a minute while it starts, and the page explains this. An uptime monitor that requests `/health` every 10 minutes keeps it awake. Restarting the server ends any games in progress; the leaderboard is kept in the database.

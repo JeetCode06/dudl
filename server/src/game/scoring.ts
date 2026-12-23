@@ -6,9 +6,9 @@
  * All results are rounded to the nearest 5.
  */
 
-export const GUESSER_MIN_POINTS = 100;
-export const GUESSER_MAX_POINTS = 500;
-export const DRAWER_MAX_POINTS = 300;
+const GUESSER_MIN_POINTS = 100;
+const GUESSER_MAX_POINTS = 500;
+const DRAWER_MAX_POINTS = 300;
 
 function roundTo5(value: number): number {
   return Math.round(value / 5) * 5;

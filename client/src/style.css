@@ -113,7 +113,9 @@ h1 {
 
 .status {
   font-size: 0.85rem;
+  font-weight: 700;
   padding: 0.15rem 0.65rem;
+  border: 2px solid var(--ink);
   border-radius: 999px;
   background: #eef0f3;
   color: var(--muted);
@@ -311,6 +313,7 @@ input:focus-visible {
 }
 
 .player {
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1025,8 +1028,6 @@ input:focus-visible {
   stroke-linejoin: round;
 }
 
-/* Small screens: board first, players below */
-
 /* Chat */
 
 .chat-panel {
@@ -1304,11 +1305,6 @@ input:focus-visible {
   font-weight: 500;
 }
 
-.badge.watching {
-  background: var(--surface-muted, #eef0f4);
-  color: var(--muted);
-}
-
 .public-room-actions {
   display: flex;
   gap: 0.4rem;
@@ -1419,10 +1415,6 @@ input:focus-visible {
 }
 
 /* Score changes */
-
-.player {
-  position: relative;
-}
 
 .score-gain {
   position: absolute;
@@ -1721,9 +1713,4 @@ input:focus-visible {
 
 .topbar .sound-toggle:hover:not(:disabled) {
   background: rgb(255 255 255 / 0.15);
-}
-
-.status {
-  border: 2px solid var(--ink);
-  font-weight: 700;
 }

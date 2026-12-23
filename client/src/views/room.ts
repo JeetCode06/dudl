@@ -33,7 +33,7 @@ let previousTurnId = -1;
 /** Kicking takes two clicks; the first arms the button for a few seconds. */
 let armedKick: { playerId: string; timer: ReturnType<typeof setTimeout> } | null = null;
 
-export function inviteLink(code: string): string {
+function inviteLink(code: string): string {
   const url = new URL(window.location.href);
   url.search = new URLSearchParams({ room: code }).toString();
   url.hash = "";

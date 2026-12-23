@@ -49,7 +49,7 @@ export const RATE_LIMITS: Record<Category | "any", { capacity: number; perSecond
 
 /** A socket refused this many times within one window is disconnected. */
 export const ABUSE_THRESHOLD = 150;
-export const ABUSE_WINDOW_MS = 10_000;
+const ABUSE_WINDOW_MS = 10_000;
 const CHAT_WARNING_INTERVAL_MS = 3_000;
 
 export function categoryOf(event: string): Category | null {

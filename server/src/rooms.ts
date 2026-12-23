@@ -264,7 +264,7 @@ export class RoomManager {
   }
 }
 
-export function countRole(room: Room, role: PlayerRole): number {
+function countRole(room: Room, role: PlayerRole): number {
   let count = 0;
   for (const player of room.players.values()) if (player.role === role) count += 1;
   return count;

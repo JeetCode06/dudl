@@ -27,12 +27,12 @@ export interface StrokePoints {
 }
 
 export interface ServerToClientEvents {
-  /** Full room snapshot, sent whenever membership or host changes. */
+  /** Full room snapshot, sent whenever members, host, scores or the game change. */
   "room:state": (state: RoomState) => void;
   /** This client is no longer in the room: kicked by the host, or the seat was reclaimed from another tab. */
   "room:removed": (reason: RemovedReason) => void;
 
-  /** Complete canvas contents, sent to a player when they join a room. */
+  /** Complete canvas contents, sent to a player when they join or rejoin a room. */
   "draw:sync": (strokes: Stroke[]) => void;
   "draw:start": (stroke: Stroke) => void;
   "draw:points": (batch: StrokePoints) => void;
@@ -40,7 +40,7 @@ export interface ServerToClientEvents {
   /** Removes one stroke (undo). Sent to everyone, including the drawer. */
   "draw:remove": (id: string) => void;
 
-  /** Word choices or the chosen word, sent only to the current drawer. */
+  /** Word choices (drawer only), or the word (drawer and players who guessed it). */
   "game:secret": (secret: GameSecret) => void;
 
   "chat:message": (message: ChatMessage) => void;

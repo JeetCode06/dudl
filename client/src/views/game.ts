@@ -88,15 +88,12 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
     lastPhaseKey = phaseKey;
   }
 
-  // Round
   roundLabel.textContent =
     game.phase === "lobby" ? "Lobby" : game.phase === "gameOver" ? "Game over" : `Round ${game.round} of ${game.totalRounds}`;
 
-  // Timer
   if (game.phaseEndsIn !== null && game.phaseDuration !== null) countdown.start(game.phaseEndsIn, game.phaseDuration);
   else countdown.stop();
 
-  // Word
   wordDisplay.replaceChildren(...renderWord(state, isDrawer, drawerName, mySecret));
 
   // Tools are visible only to the drawer while drawing.

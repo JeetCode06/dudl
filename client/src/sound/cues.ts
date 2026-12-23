@@ -2,7 +2,7 @@ import type { ChatMessage, RoomState } from "@dudl/shared";
 import type { SoundName } from "./synth";
 
 /** Seconds left at which the countdown starts ticking. */
-export const TICK_FROM_SECONDS = 10;
+const TICK_FROM_SECONDS = 10;
 
 /** Sounds to play when the room state changes from `prev` to `next`. */
 export function cuesForStateChange(prev: RoomState | null, next: RoomState, selfId: string): SoundName[] {
