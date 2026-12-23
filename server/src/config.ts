@@ -18,4 +18,6 @@ export const config = {
     .filter(Boolean),
   /** How long a disconnected player's seat is held. Lowered in tests. */
   reconnectGraceMs: Number(process.env.RECONNECT_GRACE_MS ?? DEFAULT_RECONNECT_GRACE_MS),
+  /** Multiplies every rate limit. Keep at 1 in production; raised only by automated tests. */
+  rateLimitScale: Math.max(1, Number(process.env.RATE_LIMIT_SCALE ?? 1) || 1),
 } as const;

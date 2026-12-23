@@ -1,8 +1,10 @@
 import "./style.css";
 import {
   ACK_TIMEOUT_MS,
+  NICKNAME_NOT_ALLOWED,
   NICKNAME_RULES,
   ROOM_CODE_RULES,
+  containsProfanity,
   normalizeNickname,
   normalizeRoomCode,
   type GameSecret,
@@ -119,6 +121,7 @@ bindLobby({
   onCreate(rawNickname) {
     const nickname = normalizeNickname(rawNickname);
     if (!nickname) return setLobbyError(NICKNAME_RULES);
+    if (containsProfanity(nickname)) return setLobbyError(NICKNAME_NOT_ALLOWED);
 
     saveNickname(nickname);
     setLobbyError(null);
@@ -129,6 +132,7 @@ bindLobby({
   onJoin(rawNickname, rawCode) {
     const nickname = normalizeNickname(rawNickname);
     if (!nickname) return setLobbyError(NICKNAME_RULES);
+    if (containsProfanity(nickname)) return setLobbyError(NICKNAME_NOT_ALLOWED);
     const code = normalizeRoomCode(rawCode);
     if (!code) return setLobbyError(ROOM_CODE_RULES);
 

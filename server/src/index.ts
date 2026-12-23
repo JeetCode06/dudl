@@ -7,6 +7,7 @@ import { registerDrawHandlers } from "./handlers/draw";
 import { registerGameHandlers } from "./handlers/game";
 import { registerRoomHandlers } from "./handlers/room";
 import { enterLobby, initLobby } from "./lobby";
+import { applyRateLimits } from "./security/rateLimit";
 import { RoomManager } from "./rooms";
 import type { GameServer } from "./types";
 
@@ -48,6 +49,7 @@ initLobby(io, rooms);
 
 io.on("connection", (socket) => {
   console.log(`[connect]    ${socket.id}`);
+  applyRateLimits(socket, config.rateLimitScale);
   enterLobby(socket);
   registerRoomHandlers(io, socket, rooms);
   registerDrawHandlers(io, socket, rooms);

@@ -1,3 +1,5 @@
+import { containsProfanity } from "./profanity";
+
 export const MIN_CUSTOM_WORDS = 3;
 export const MAX_CUSTOM_WORDS = 500;
 export const CUSTOM_WORD_MAX_LENGTH = 30;
@@ -14,7 +16,8 @@ export interface ParsedWordList {
 
 /**
  * Parses a comma- or newline-separated word list. Words are lower-cased and
- * accents are removed so they can be matched by the guess checker.
+ * accents are removed so they can be matched by the guess checker. Entries
+ * that cannot be matched, or that are profane, are reported as invalid.
  */
 export function parseWordList(text: string): ParsedWordList {
   const words: string[] = [];
@@ -29,7 +32,7 @@ export function parseWordList(text: string): ParsedWordList {
       .normalize("NFKD")
       .replace(/[̀-ͯ]/g, "")
       .replace(/\s+/g, " ");
-    if (word.length > CUSTOM_WORD_MAX_LENGTH || !WORD_PATTERN.test(word)) {
+    if (word.length > CUSTOM_WORD_MAX_LENGTH || !WORD_PATTERN.test(word) || containsProfanity(word)) {
       invalid.push(entry);
       continue;
     }

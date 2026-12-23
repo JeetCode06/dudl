@@ -1,4 +1,4 @@
-import { sanitizeChatText, type ChatMessage } from "@dudl/shared";
+import { censorProfanity, sanitizeChatText, type ChatMessage } from "@dudl/shared";
 import { nextMessageId } from "../chat";
 import type { RoomManager } from "../rooms";
 import type { GameServer, GameSocket } from "../types";
@@ -26,12 +26,14 @@ export function registerChatHandlers(io: GameServer, socket: GameSocket, rooms: 
       const player = room.players.get(playerId);
       if (!player) return;
 
+      // Guesses are checked against the original text; others see a censored copy.
+      const shown = censorProfanity(text);
       const playerMessage = (scope: "all" | "guessed"): ChatMessage => ({
         id: nextMessageId(),
         kind: "player",
         playerId,
         nickname: player.nickname,
-        text,
+        text: shown,
         scope,
       });
 
@@ -47,7 +49,7 @@ export function registerChatHandlers(io: GameServer, socket: GameSocket, rooms: 
 
         case "close":
           io.to(room.code).emit("chat:message", playerMessage("all"));
-          socket.emit("chat:message", { id: nextMessageId(), kind: "close", text: `"${text}" is close!` });
+          socket.emit("chat:message", { id: nextMessageId(), kind: "close", text: `"${shown}" is close!` });
           break;
 
         case "hidden":

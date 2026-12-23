@@ -3,6 +3,7 @@ export * from "./constants";
 export * from "./drawing";
 export * from "./events";
 export * from "./game";
+export * from "./profanity";
 export * from "./types";
 export * from "./validation";
 export * from "./words";

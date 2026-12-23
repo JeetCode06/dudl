@@ -1,6 +1,8 @@
 import {
+  NICKNAME_NOT_ALLOWED,
   NICKNAME_RULES,
   ROOM_CODE_RULES,
+  containsProfanity,
   normalizeNickname,
   normalizeRoomCode,
   type JoinedRoomAck,
@@ -62,6 +64,7 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
 
       const nickname = normalizeNickname(getField(payload, "nickname"));
       if (!nickname) return reply({ ok: false, error: NICKNAME_RULES });
+      if (containsProfanity(nickname)) return reply({ ok: false, error: NICKNAME_NOT_ALLOWED });
 
       leaveCurrentRoom();
       const { room, player } = rooms.create(socket.id, nickname);
@@ -81,6 +84,7 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
 
       const nickname = normalizeNickname(getField(payload, "nickname"));
       if (!nickname) return reply({ ok: false, error: NICKNAME_RULES });
+      if (containsProfanity(nickname)) return reply({ ok: false, error: NICKNAME_NOT_ALLOWED });
       const code = normalizeRoomCode(getField(payload, "code"));
       if (!code) return reply({ ok: false, error: ROOM_CODE_RULES });
 

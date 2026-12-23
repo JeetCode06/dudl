@@ -5,6 +5,7 @@ const ROOM_CODE_PATTERN = new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGT
 
 export const NICKNAME_RULES = `Nickname must be 1–${NICKNAME_MAX_LENGTH} characters.`;
 export const ROOM_CODE_RULES = `Room code must be ${ROOM_CODE_LENGTH} letters or digits.`;
+export const NICKNAME_NOT_ALLOWED = "Please choose a different nickname.";
 
 /** Returns the cleaned nickname, or null if the input is not a valid nickname. */
 export function normalizeNickname(input: unknown): string | null {

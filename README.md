@@ -12,6 +12,7 @@ A real-time multiplayer drawing and guessing game: one player draws a secret wor
 - **Scoring:** earlier guesses earn more; the drawer earns a share based on how many guessed.
 - **Settings and results:** the host chooses rounds and draw time; the game ends with a podium, final standings and a play-again option.
 - **Resilience:** the turn moves on if the drawer leaves, host passes to the next player, and invalid messages are ignored without crashing the server.
+- **Safety:** per-player rate limits, a profanity filter for nicknames, chat and custom words, and validation of every message. See [`docs/security.md`](docs/security.md).
 - **Responsive:** three-column layout on desktop, stacked on tablets and phones.
 
 ## Stack
@@ -29,7 +30,7 @@ dudl/
 ├── shared/   # socket event types + constants used by both sides
 ├── server/   # game server (source of truth for all game state)
 ├── client/   # browser app (canvas, chat, lobby UI)
-└── docs/     # design notes (see docs/scoring.md for the scoring formula)
+└── docs/     # scoring.md (scoring formula), security.md (validation, limits, filter)
 ```
 
 ## Running locally
