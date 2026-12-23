@@ -1,19 +1,44 @@
 :root {
-  --bg: #f5f6f8;
+  /* Cartoon palette: dark "ink" outlines, white panels, bright accents. */
+  --ink: #1f1645;
+  --bg: #5b3fd6;
   --surface: #ffffff;
-  --text: #1c1f24;
-  --muted: #6b7280;
-  --border: #e3e6eb;
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
-  --danger: #b91c1c;
-  --success: #047857;
-  --radius: 12px;
+  --surface-tint: #f6f3ff;
+  --text: #1f1645;
+  --muted: #6b6490;
+  --border: #e2dcfa;
+  --primary: #6a4cf5;
+  --primary-hover: #5a3be6;
+  --go: #3fd68a;
+  --sun: #ffc93c;
+  --pink: #ff5d8f;
+  --sky: #3ab0ff;
+  --danger: #e0394a;
+  --success: #12935a;
+  --radius: 18px;
+  --shadow: 0 5px 0 var(--ink);
+  --font-display: "Fredoka Variable", "Nunito Variable", system-ui, sans-serif;
 
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Nunito Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--text);
-  background: var(--bg);
   line-height: 1.5;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' opacity='0.13'%3E %3Cpath d='M18 42q10-14 20 0t20 0t20 0'/%3E %3Cpath d='M188 20l6 12 13 2-9 9 2 13-12-6-12 6 2-13-9-9 13-2z'/%3E %3Ccircle cx='62' cy='150' r='14'/%3E %3Cpath d='M128 128l42-42 10 10-42 42-14 4z M162 94l10 10'/%3E %3Cpath d='M210 168v24M198 180h24'/%3E %3Cpath d='M108 220a8 8 0 1 1 8 8a15 15 0 1 1-15-15'/%3E %3Cpath d='M26 214c0-8 12-8 12 0c0-8 12-8 12 0c0 8-12 14-12 18c0-4-12-10-12-18z'/%3E %3Cpath d='M228 92q-12 6-4 16t-4 16'/%3E %3Ccircle cx='120' cy='40' r='3' fill='white'/%3E%3Ccircle cx='240' cy='240' r='3' fill='white'/%3E%3Ccircle cx='20' cy='110' r='3' fill='white'/%3E %3C/svg%3E") 0 0 / 260px repeat,
+    radial-gradient(circle at 15% 0%, #7c5cff 0%, #5b3fd6 45%, #3f2aa8 100%);
+}
+
+h1,
+h2,
+h3,
+.section-title,
+.button,
+.room-code,
+.word-secret,
+.word-mask,
+.timer,
+.revealed-word,
+.podium-block {
+  font-family: var(--font-display);
 }
 
 * {
@@ -35,21 +60,18 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.75rem 1.25rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  padding: 0.4rem 1.25rem;
 }
 
-.brand {
-  font-weight: 800;
-  font-size: 1.25rem;
-  letter-spacing: -0.02em;
+/* The lobby shows the big logo, so the small one would be repeated. */
+body[data-view="lobby"] .topbar .logo {
+  visibility: hidden;
 }
 
 .container {
   max-width: 76rem;
   margin: 0 auto;
-  padding: 1.5rem 1rem;
+  padding: 0.75rem 1rem 1.5rem;
 }
 
 .lobby {
@@ -59,8 +81,9 @@ body {
 
 .card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 3px solid var(--ink);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   padding: 1.5rem;
 }
 
@@ -118,18 +141,19 @@ h1 {
 
 input {
   font: inherit;
-  font-weight: 400;
+  font-weight: 600;
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
   background: var(--surface);
   min-width: 0;
   flex: 1;
 }
 
 input:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgb(106 76 245 / 0.25);
 }
 
 .code-input {
@@ -138,29 +162,36 @@ input:focus-visible {
   font-family: ui-monospace, monospace;
 }
 
+/* Chunky buttons that sink when pressed. */
 .button {
-  font: inherit;
+  font-size: 1rem;
   font-weight: 600;
-  padding: 0.6rem 1rem;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+  padding: 0.5rem 1.1rem;
+  border-radius: 12px;
+  border: 2.5px solid var(--ink);
   background: var(--surface);
-  color: var(--text);
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
   cursor: pointer;
 }
 
 .button:hover:not(:disabled) {
-  background: #f0f1f4;
+  background: var(--surface-tint);
 }
 
+.button:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+/* Bright colours carry dark text, which stays readable (white on green would not). */
 .button.primary {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: white;
+  background: var(--go);
+  color: var(--ink);
 }
 
 .button.primary:hover:not(:disabled) {
-  background: var(--primary-hover);
+  background: #2fc77a;
 }
 
 .button.danger {
@@ -168,7 +199,8 @@ input:focus-visible {
 }
 
 .button:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
+  box-shadow: 0 2px 0 var(--ink);
   cursor: not-allowed;
 }
 
@@ -212,7 +244,7 @@ input:focus-visible {
   align-items: center;
   gap: 1rem;
   flex-wrap: wrap;
-  padding: 1rem 1.25rem;
+  padding: 0.6rem 1.25rem;
 }
 
 .eyebrow {
@@ -225,9 +257,10 @@ input:focus-visible {
 
 .room-code {
   margin: 0;
-  font-size: 1.4rem;
-  font-family: ui-monospace, monospace;
-  letter-spacing: 0.15em;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--primary);
 }
 
 .invite-fallback {
@@ -282,9 +315,10 @@ input:focus-visible {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.35rem 0.5rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 0.45rem 0.65rem;
+  background: var(--surface-tint);
+  border: 2px solid var(--border);
+  border-radius: 12px;
 }
 
 .player.is-self {
@@ -292,7 +326,7 @@ input:focus-visible {
 }
 
 .player-name {
-  font-weight: 600;
+  font-weight: 800;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -307,22 +341,21 @@ input:focus-visible {
 
 .badge {
   font-size: 0.65rem;
-  font-weight: 700;
+  font-weight: 800;
   text-transform: uppercase;
-  padding: 0.1rem 0.45rem;
+  padding: 0.05rem 0.45rem;
+  border: 1.5px solid var(--ink);
   border-radius: 999px;
-  background: #eef0f3;
-  color: var(--muted);
+  background: var(--surface);
+  color: var(--ink);
 }
 
 .badge.host {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--sun);
 }
 
 .badge.drawing {
-  background: #e0e7ff;
-  color: var(--primary);
+  background: var(--pink);
 }
 
 .player-score {
@@ -407,8 +440,9 @@ input:focus-visible {
 .board-frame {
   position: relative;
   aspect-ratio: 4 / 3;
-  border: 1px solid var(--border);
+  border: 3px solid var(--ink);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   overflow: hidden;
   background: #fff;
 }
@@ -475,8 +509,9 @@ input:focus-visible {
 }
 
 .word-secret {
-  font-size: 1.3rem;
-  font-weight: 800;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--primary);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -498,8 +533,9 @@ input:focus-visible {
   place-items: end center;
   width: 1rem;
   height: 1.4rem;
-  border-bottom: 3px solid var(--text);
-  font-weight: 800;
+  border-bottom: 3.5px solid var(--ink);
+  border-radius: 2px;
+  font-weight: 700;
   text-transform: uppercase;
 }
 
@@ -515,7 +551,11 @@ input:focus-visible {
   display: flex;
   align-items: center;
   gap: 0.3rem;
-  font-weight: 800;
+  padding: 0.05rem 0.6rem;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--sun);
+  font-weight: 700;
   font-size: 1.1rem;
   font-variant-numeric: tabular-nums;
 }
@@ -530,7 +570,7 @@ input:focus-visible {
 }
 
 .timer[data-urgent="true"] {
-  color: var(--danger);
+  background: var(--pink);
 }
 
 .timer-track {
@@ -557,7 +597,7 @@ input:focus-visible {
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: rgb(255 255 255 / 0.82);
+  background: rgb(255 255 255 / 0.88);
   backdrop-filter: blur(2px);
 }
 
@@ -816,25 +856,27 @@ input:focus-visible {
   place-items: center;
   width: 100%;
   margin-top: 0.25rem;
-  border-radius: 8px 8px 0 0;
-  font-weight: 800;
-  color: white;
+  border: 2.5px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  font-weight: 700;
+  color: var(--ink);
 }
 
 .place-1 .podium-block {
   height: 5.5rem;
-  background: #eab308;
+  background: var(--sun);
   font-size: 1.4rem;
 }
 
 .place-2 .podium-block {
   height: 4rem;
-  background: #94a3b8;
+  background: #c9d3ec;
 }
 
 .place-3 .podium-block {
   height: 3rem;
-  background: #c2763a;
+  background: #ffa96b;
 }
 
 .standings {
@@ -1013,8 +1055,12 @@ input:focus-visible {
 
 .chat-msg {
   padding: 0.25rem 0.5rem;
-  border-radius: 6px;
+  border-radius: 8px;
   overflow-wrap: anywhere;
+}
+
+.chat-msg:nth-child(even) {
+  background: var(--surface-tint);
 }
 
 .chat-author {
@@ -1084,8 +1130,8 @@ input:focus-visible {
 }
 
 .player.has-guessed {
-  background: #ecfdf5;
-  border-color: #6ee7b7;
+  background: #dcfce9;
+  border-color: var(--go);
 }
 
 /* Turn results in the reveal overlay */
@@ -1161,6 +1207,11 @@ input:focus-visible {
 
   .room-bar {
     padding: 0.75rem 1rem;
+  }
+
+  .room-bar .button {
+    padding: 0.4rem 0.75rem;
+    font-size: 0.9rem;
   }
 
   .game-bar {
@@ -1397,13 +1448,13 @@ input:focus-visible {
   .button,
   .icon-button {
     transition:
-      transform 90ms ease-out,
+      transform 80ms ease-out,
+      box-shadow 80ms ease-out,
       background-color 120ms ease-out;
   }
 
-  .button:active:not(:disabled),
   .icon-button:active:not(:disabled) {
-    transform: scale(0.96);
+    transform: scale(0.94);
   }
 
   .chat-msg {
@@ -1564,4 +1615,115 @@ input:focus-visible {
 
 .wake-notice {
   margin: 0 0 1rem;
+}
+
+/* Logo: chunky letters, each its own colour, outlined in ink. */
+
+.logo {
+  display: inline-flex;
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+
+.logo span {
+  display: inline-block;
+  --o: 0.045em;
+  text-shadow:
+    var(--o) 0 var(--ink), calc(-1 * var(--o)) 0 var(--ink), 0 var(--o) var(--ink), 0 calc(-1 * var(--o)) var(--ink),
+    var(--o) var(--o) var(--ink), calc(-1 * var(--o)) var(--o) var(--ink), var(--o) calc(-1 * var(--o)) var(--ink),
+    calc(-1 * var(--o)) calc(-1 * var(--o)) var(--ink), 0 0.1em 0 var(--ink);
+}
+
+.logo span:nth-child(1) {
+  color: var(--sun);
+  transform: rotate(-7deg);
+}
+
+.logo span:nth-child(2) {
+  color: var(--pink);
+  transform: rotate(4deg) translateY(0.04em);
+}
+
+.logo span:nth-child(3) {
+  color: var(--sky);
+  transform: rotate(-3deg);
+}
+
+.logo span:nth-child(4) {
+  color: var(--go);
+  transform: rotate(8deg) translateY(0.02em);
+}
+
+.logo.small {
+  font-size: 1.5rem;
+}
+
+.logo.large {
+  font-size: 4.2rem;
+}
+
+.lobby-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 1.25rem;
+  text-align: center;
+}
+
+.tagline {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Avatars */
+
+.avatar {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+}
+
+.avatar.small {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.avatar.large {
+  width: 2.7rem;
+  height: 2.7rem;
+}
+
+.podium-avatar {
+  width: 2.6rem;
+  height: 2.6rem;
+}
+
+.nickname-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.avatar-slot {
+  display: inline-flex;
+}
+
+/* Elements that sit directly on the coloured background */
+
+.topbar .sound-toggle {
+  background: transparent;
+  color: #fff;
+}
+
+.topbar .sound-toggle:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.15);
+}
+
+.status {
+  border: 2px solid var(--ink);
+  font-weight: 700;
 }

@@ -160,3 +160,20 @@ Build log for dudl: what was done in each step, the decisions behind it, and pro
 
 - The first client deploy showed "There is nothing here yet": the project had been created as a Cloudflare Worker, which needs a `wrangler.jsonc` saying which files to serve.
 - The server's `CLIENT_ORIGIN` was still the local address after the first deploy, so the live site could not connect until it was set to the deployed client URL.
+
+---
+
+## Visual refresh (2026-12-23)
+
+**What:** a playful game look: violet background with a hand-drawn doodle pattern, a colourful outlined logo, white panels with thick outlines and hard shadows, buttons that sink when pressed, and a cartoon face per player.
+
+**Decisions**
+
+- **Avatars are generated, not uploaded.** A hash of the nickname picks a colour, eyes, mouth and cheeks, so the same name always gets the same face (also after reconnecting) and nothing needs storing or moderating. They are built with DOM APIs, never `innerHTML`.
+- **Bright buttons use dark text.** White text on light green would fail contrast checks.
+- **Fonts are bundled** (Fredoka and Nunito via Fontsource, OFL licence) instead of loaded from Google, so there are no third-party requests and the look does not depend on another service.
+
+**Notes / problems**
+
+- Thicker outlines and shadows added height, so at 1280 × 720 the page scrolled. Shrinking the board made the toolbar wrap to three rows, which was worse; trimming spacing around the board fixed it.
+- A browser test searched the whole page source for the secret word and failed because the stylesheet contains words like "star". It now checks only what the guest can see.

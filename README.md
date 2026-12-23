@@ -17,6 +17,7 @@ A real-time multiplayer drawing and guessing game: one player draws a secret wor
 - **Spectators:** join any room just to watch, even when it is full of players. Spectators see the drawing and chat live, never learn the word, and can switch to playing (or back) at any time.
 - **Global leaderboard:** every completed game is saved to a database; the home screen shows the all-time top players (`GET /api/leaderboard`).
 - **Sound and motion:** synthesised sound effects (no audio files) with a mute button, and light animations that switch off for people who prefer reduced motion.
+- **Game look:** a bright cartoon theme with a doodle background, chunky buttons and a generated face for every player (made from their nickname, so no images are stored). Fonts are bundled with the site, so no requests go to third-party font servers.
 - **Safety:** per-player rate limits, a profanity filter for nicknames, chat and custom words, and validation of every message. See [`docs/security.md`](docs/security.md).
 - **Responsive:** three-column layout on desktop, stacked on tablets and phones.
 

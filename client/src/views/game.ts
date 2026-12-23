@@ -14,6 +14,7 @@ import {
   type WordSource,
 } from "@dudl/shared";
 import { byId, createEl } from "../dom";
+import { createAvatar } from "./avatar";
 import { Countdown } from "./countdown";
 
 export interface GameHandlers {
@@ -375,6 +376,7 @@ function renderPodium(top: Standing[], selfId: string): HTMLElement {
     const place = createEl("li", { className: `podium-place place-${index + 1}` });
     if (standing.playerId === selfId) place.classList.add("is-self");
     place.append(
+      createAvatar(standing.nickname, "avatar podium-avatar"),
       createEl("span", { className: "podium-name", text: standing.nickname }),
       createEl("span", { className: "podium-score", text: `${standing.score} pts` }),
       createEl("span", { className: "podium-block", text: `#${standing.rank}` }),

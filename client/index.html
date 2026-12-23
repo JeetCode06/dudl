@@ -7,7 +7,7 @@
   </head>
   <body>
     <header class="topbar">
-      <span class="brand">dudl</span>
+      <span class="logo small" aria-label="dudl"><span>d</span><span>u</span><span>d</span><span>l</span></span>
       <div class="topbar-actions">
         <button id="sound-toggle" type="button" class="icon-button sound-toggle" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -22,14 +22,20 @@
 
     <main class="container">
       <section id="lobby-view" class="card lobby" aria-labelledby="lobby-title">
-        <h1 id="lobby-title">Draw, guess, win.</h1>
+        <h1 id="lobby-title" class="lobby-hero">
+          <span class="logo large" aria-label="dudl"><span>d</span><span>u</span><span>d</span><span>l</span></span>
+          <span class="tagline">Draw, guess, win.</span>
+        </h1>
         <p id="wake-notice" class="banner wake-notice" role="status" hidden>
           Waking up the game server… It sleeps when nobody is playing, so the first visit can take up to a minute.
         </p>
         <form id="lobby-form" class="stack" novalidate>
           <label class="field">
             <span>Nickname</span>
-            <input id="nickname-input" name="nickname" maxlength="20" autocomplete="nickname" required />
+            <span class="nickname-row">
+              <span id="avatar-preview" class="avatar-slot"></span>
+              <input id="nickname-input" name="nickname" maxlength="20" autocomplete="nickname" required />
+            </span>
           </label>
 
           <button id="create-button" type="submit" class="button primary">Create room</button>

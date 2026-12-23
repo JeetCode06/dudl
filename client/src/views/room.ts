@@ -1,6 +1,7 @@
 import type { PlayerPublic, PlayerRole, RoomState } from "@dudl/shared";
 import { MAX_PLAYERS_PER_ROOM } from "@dudl/shared";
 import { byId, createEl } from "../dom";
+import { createAvatar } from "./avatar";
 
 export interface RoomHandlers {
   onLeave(): void;
@@ -162,6 +163,7 @@ export function renderRoom(state: RoomState, selfId: string): void {
 
     const rank = index > 0 && ranked[index - 1]!.score === player.score ? null : index + 1;
     li.append(createEl("span", { className: "player-rank", text: rank && phase !== "lobby" ? `#${rank}` : "" }));
+    li.append(createAvatar(player.nickname));
     li.append(createEl("span", { className: "player-name", text: player.nickname }));
 
     const badges = createEl("span", { className: "badges" });
@@ -199,6 +201,7 @@ function renderSpectator(spectator: PlayerPublic, selfId: string, selfIsHost: bo
   const li = createEl("li", { className: "player" });
   if (spectator.id === selfId) li.classList.add("is-self");
   if (!spectator.connected) li.classList.add("is-offline");
+  li.append(createAvatar(spectator.nickname, "avatar small"));
   li.append(createEl("span", { className: "player-name", text: spectator.nickname }));
 
   const badges = createEl("span", { className: "badges" });

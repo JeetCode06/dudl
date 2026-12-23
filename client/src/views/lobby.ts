@@ -1,5 +1,6 @@
 import type { PublicRoomSummary } from "@dudl/shared";
 import { byId, createEl } from "../dom";
+import { createAvatar } from "./avatar";
 
 export interface LobbyHandlers {
   onCreate(nickname: string): void;
@@ -17,6 +18,13 @@ const errorEl = byId<HTMLParagraphElement>("lobby-error");
 const publicList = byId<HTMLUListElement>("public-room-list");
 const publicEmpty = byId<HTMLParagraphElement>("public-rooms-empty");
 const wakeNotice = byId<HTMLParagraphElement>("wake-notice");
+const avatarPreview = byId<HTMLSpanElement>("avatar-preview");
+
+/** Shows the face the current nickname will get in the game. */
+function updateAvatarPreview(): void {
+  const name = nicknameInput.value.trim();
+  avatarPreview.replaceChildren(createAvatar(name || "?", "avatar large"));
+}
 
 /** Seconds without a connection before the "waking up" notice appears. */
 const WAKE_NOTICE_DELAY_MS = 3000;
@@ -86,6 +94,8 @@ function roomButton(code: string, label: string, className: string, full: boolea
 
 export function bindLobby(handlers: LobbyHandlers): void {
   lobbyHandlers = handlers;
+  nicknameInput.addEventListener("input", updateAvatarPreview);
+  updateAvatarPreview();
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     handlers.onCreate(nicknameInput.value);
@@ -113,16 +123,19 @@ export function bindLobby(handlers: LobbyHandlers): void {
 
 export function showLobby(message?: string): void {
   view.hidden = false;
+  document.body.dataset.view = "lobby";
   setLobbyError(message ?? null);
   (nicknameInput.value ? codeInput : nicknameInput).focus();
 }
 
 export function hideLobby(): void {
   view.hidden = true;
+  document.body.dataset.view = "room";
 }
 
 export function prefillLobby(values: { nickname?: string; code?: string }): void {
   if (values.nickname) nicknameInput.value = values.nickname;
+  updateAvatarPreview();
   if (values.code) codeInput.value = values.code;
 }
 
