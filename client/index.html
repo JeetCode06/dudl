@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <title>dudl · draw, guess, win</title>
     <meta name="description" content="A free multiplayer drawing and guessing game. Create a room, invite friends and take turns drawing while everyone races to guess the word." />
     <meta name="theme-color" content="#5b3fd6" />
@@ -103,7 +103,10 @@
           </div>
           <div class="row">
             <button id="role-button" type="button" class="button ghost"></button>
-            <button id="copy-link-button" type="button" class="button">Copy invite link</button>
+            <button id="copy-link-button" type="button" class="button" aria-label="Copy invite link">
+              <span class="when-idle"><span class="label-long">Copy invite link</span><span class="label-short">Invite</span></span>
+              <span class="when-copied">Copied!</span>
+            </button>
             <button id="leave-button" type="button" class="button danger">Leave</button>
           </div>
           <input id="invite-fallback" class="invite-fallback" readonly hidden aria-label="Invite link" />

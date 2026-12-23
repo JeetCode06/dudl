@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, mock, test } from "node:test";
-import { DEFAULT_GAME_SETTINGS, type ChatMessage, type GameSecret } from "@dudl/shared";
+import { DEFAULT_GAME_SETTINGS, parseWordList, type ChatMessage, type GameSecret } from "@dudl/shared";
 import type { Player } from "../rooms";
 import { Game, rankPlayers } from "./game";
-import { DEFAULT_WORDS, maskWord, maxHints, pickWords } from "./words";
+import { DEFAULT_WORDS, WORD_LEVELS, WORDS, levelOf, maskWord, maxHints, pickWords } from "./words";
 
 const { chooseTimeSec, drawTimeSec, revealTimeSec, rounds } = DEFAULT_GAME_SETTINGS;
 const SEC = 1000;
@@ -791,5 +791,74 @@ describe("words", () => {
 
   test("the word list has no duplicates", () => {
     assert.equal(new Set(DEFAULT_WORDS).size, DEFAULT_WORDS.length);
+  });
+
+  test("every difficulty has plenty of words that the guess checker can match", () => {
+    for (const level of WORD_LEVELS) {
+      assert.ok(WORDS[level].length >= 100, `${level} has ${WORDS[level].length} words`);
+      for (const word of WORDS[level]) assert.deepEqual(parseWordList(word).words, [word]);
+    }
+  });
+
+  test("levelOf knows built-in words only", () => {
+    assert.equal(levelOf("cat"), "easy");
+    assert.equal(levelOf("black hole"), "hard");
+    assert.equal(levelOf("my custom word"), null);
+  });
+});
+
+describe("word difficulty", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"] }));
+  afterEach(() => mock.timers.reset());
+
+  function offeredChoices(secrets: { playerId: string; secret: GameSecret }[]) {
+    const { secret } = lastSecret(secrets);
+    assert.equal(secret.kind, "choices");
+    return secret as Extract<GameSecret, { kind: "choices" }>;
+  }
+
+  test("'any' offers one easy, one medium and one hard word, labelled", () => {
+    const { game, secrets } = setup();
+    game.start();
+    const { words, levels } = offeredChoices(secrets);
+    assert.deepEqual(levels, ["easy", "medium", "hard"]);
+    words.forEach((word, i) => assert.equal(levelOf(word), levels[i]));
+  });
+
+  test("a fixed difficulty only offers words of that level", () => {
+    for (const level of WORD_LEVELS) {
+      const { game, secrets } = setup();
+      game.updateSettings({ difficulty: level });
+      game.start();
+      assert.deepEqual(offeredChoices(secrets).levels, [level, level, level]);
+    }
+  });
+
+  test("custom words have no level, and difficulty does not apply to custom-only games", () => {
+    const { game, secrets } = setup();
+    game.updateSettings({ wordSource: "custom", difficulty: "hard" });
+    game.setCustomWords(["kulhad", "cat", "steel tumbler"]);
+    game.start();
+    const { words, levels } = offeredChoices(secrets);
+    assert.deepEqual([...words].sort(), ["cat", "kulhad", "steel tumbler"]);
+    assert.equal(levels[words.indexOf("kulhad")], null);
+  });
+
+  test("mixed games combine custom words with built-in words of the chosen level", () => {
+    const custom = ["kulhad", "steel tumbler", "pressure cooker"];
+    for (let i = 0; i < 10; i++) {
+      const { game, secrets } = setup();
+      game.updateSettings({ wordSource: "mixed", difficulty: "easy" });
+      game.setCustomWords(custom);
+      game.start();
+      const { words, levels } = offeredChoices(secrets);
+      words.forEach((word, j) => assert.ok(levels[j] === "easy" || custom.includes(word), `${word} is ${levels[j]}`));
+    }
+  });
+
+  test("the drawer's choices survive a reconnect with their levels", () => {
+    const { game, secrets } = setup();
+    game.start();
+    assert.deepEqual(game.secretFor("alice"), offeredChoices(secrets));
   });
 });

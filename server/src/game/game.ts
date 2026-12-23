@@ -17,7 +17,7 @@ import { nextMessageId, systemMessage } from "../chat";
 import type { Player } from "../rooms";
 import { containsAnswer, isCloseGuess, isCorrectGuess } from "./guess";
 import { drawerPoints, guesserPoints } from "./scoring";
-import { DEFAULT_WORDS, letterPositions, maskWord, maxHints, pickWords } from "./words";
+import { DEFAULT_WORDS, WORD_LEVELS, WORDS, letterPositions, levelOf, maskWord, maxHints, pickWords } from "./words";
 
 /** Side effects the game needs from the networking layer. */
 export interface GameHooks {
@@ -122,7 +122,7 @@ export class Game {
   /** Private information a player should have right now, e.g. after reconnecting. */
   secretFor(playerId: string): GameSecret | null {
     if (this.phase === "choosing" && playerId === this.drawerId) {
-      return { turnId: this.turnId, kind: "choices", words: [...this.choices] };
+      return this.choicesSecret();
     }
     if (this.phase === "drawing" && this.word && (playerId === this.drawerId || this.guesses.has(playerId))) {
       return { turnId: this.turnId, kind: "word", word: this.word };
@@ -352,14 +352,14 @@ export class Game {
     this.word = null;
     this.lastTurn = null;
     this.guesses.clear();
-    this.choices = pickWords(this.settings.wordChoices, this.usedWords, this.wordList());
+    this.choices = this.dealChoices();
 
     this.setPhase("choosing", this.settings.chooseTimeSec, () => {
       // Drawer did not choose in time: pick one of the offered words for them.
       this.beginDrawing(this.choices[randomInt(this.choices.length)]!);
     });
     this.hooks.onCanvasCleared();
-    this.hooks.onSecret(next, { turnId: this.turnId, kind: "choices", words: [...this.choices] });
+    this.hooks.onSecret(next, this.choicesSecret());
   }
 
   private beginDrawing(word: string): void {
@@ -391,11 +391,29 @@ export class Game {
     this.hooks.onGameOver?.(this.standings, reason, this.settings.rounds);
   }
 
-  private wordList(): readonly string[] {
-    const { wordSource } = this.currentSettings;
-    if (wordSource === "custom" && this.customWords.length > 0) return this.customWords;
-    if (wordSource === "mixed" && this.customWords.length > 0) return [...this.customWords, ...DEFAULT_WORDS];
-    return DEFAULT_WORDS;
+  private choicesSecret(): GameSecret {
+    return { turnId: this.turnId, kind: "choices", words: [...this.choices], levels: this.choices.map(levelOf) };
+  }
+
+  /**
+   * The words offered to the drawer. With built-in words on "any" difficulty,
+   * the offer cycles through the levels (one easy, one medium, one hard).
+   */
+  private dealChoices(): string[] {
+    const { wordSource, difficulty, wordChoices } = this.currentSettings;
+    const custom = wordSource === "default" ? [] : this.customWords;
+    const builtIn = difficulty === "any" ? DEFAULT_WORDS : WORDS[difficulty];
+
+    if (wordSource === "custom" && custom.length > 0) return pickWords(wordChoices, this.usedWords, custom);
+    if (custom.length > 0) return pickWords(wordChoices, this.usedWords, [...custom, ...builtIn]);
+    if (difficulty !== "any") return pickWords(wordChoices, this.usedWords, builtIn);
+
+    const words: string[] = [];
+    for (let i = 0; i < wordChoices; i++) {
+      const level = WORD_LEVELS[i % WORD_LEVELS.length]!;
+      words.push(...pickWords(1, new Set([...this.usedWords, ...words]), WORDS[level]));
+    }
+    return words;
   }
 
   /**

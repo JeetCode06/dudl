@@ -44,8 +44,8 @@ async function copyInviteLink(): Promise<void> {
   const link = inviteLink(currentCode);
   try {
     await navigator.clipboard.writeText(link);
-    copyButton.textContent = "Copied!";
-    setTimeout(() => (copyButton.textContent = "Copy invite link"), 1500);
+    copyButton.classList.add("copied");
+    setTimeout(() => copyButton.classList.remove("copied"), 1500);
   } catch {
     // Clipboard API requires a secure context (HTTPS or localhost).
     inviteFallback.value = link;
@@ -176,7 +176,10 @@ export function renderRoom(state: RoomState, selfId: string): void {
     li.append(badges);
 
     li.append(...renderScore(player.score, previousScores.get(player.id)));
-    if (selfIsHost && player.id !== selfId) li.append(hostActions(player.id, player.connected));
+    if (selfIsHost && player.id !== selfId) {
+      li.tabIndex = 0;
+      li.append(hostActions(player.id, player.connected));
+    }
     return li;
   });
 
@@ -210,6 +213,9 @@ function renderSpectator(spectator: PlayerPublic, selfId: string, selfIsHost: bo
   if (!spectator.connected) badges.append(createEl("span", { className: "badge offline", text: "Offline" }));
   li.append(badges);
 
-  if (selfIsHost && spectator.id !== selfId) li.append(hostActions(spectator.id, spectator.connected));
+  if (selfIsHost && spectator.id !== selfId) {
+    li.tabIndex = 0;
+    li.append(hostActions(spectator.id, spectator.connected));
+  }
   return li;
 }

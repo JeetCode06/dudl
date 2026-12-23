@@ -5,13 +5,10 @@ import { parseSettingsUpdate } from "./settings";
 
 describe("parseSettingsUpdate", () => {
   test("accepts allowed values", () => {
-    assert.deepEqual(parseSettingsUpdate({ rounds: 5, drawTimeSec: 60, hints: 0, wordSource: "mixed", isPublic: true }), {
-      rounds: 5,
-      drawTimeSec: 60,
-      hints: 0,
-      wordSource: "mixed",
-      isPublic: true,
-    });
+    assert.deepEqual(
+      parseSettingsUpdate({ rounds: 5, drawTimeSec: 60, hints: 0, wordSource: "mixed", difficulty: "hard", isPublic: true }),
+      { rounds: 5, drawTimeSec: 60, hints: 0, wordSource: "mixed", difficulty: "hard", isPublic: true },
+    );
   });
 
   test("drops unknown keys and disallowed values", () => {
@@ -19,6 +16,7 @@ describe("parseSettingsUpdate", () => {
       drawTimeSec: 30,
     });
     assert.equal(parseSettingsUpdate({ rounds: "3" }), null);
+    assert.equal(parseSettingsUpdate({ difficulty: "extreme" }), null);
     assert.equal(parseSettingsUpdate(null), null);
   });
 });

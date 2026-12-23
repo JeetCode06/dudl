@@ -46,7 +46,7 @@ Coordinates are in a fixed 800 × 600 logical space, so every screen size draws 
 | --- | --- | --- | --- | --- |
 | `game:start` | – | `{}` | host | Needs 2+ players |
 | `game:chooseWord` | `index` | – | drawer | During the choosing phase |
-| `game:updateSettings` | `Partial<{ rounds, drawTimeSec, hints, wordSource, isPublic }>` | – | host | Lobby only; values must come from the option lists in `shared/src/game.ts` |
+| `game:updateSettings` | `Partial<{ rounds, drawTimeSec, hints, wordSource, difficulty, isPublic }>` | – | host | Lobby only; values must come from the option lists in `shared/src/game.ts` |
 | `game:setCustomWords` | `text` (comma- or newline-separated) | `{ count, invalid }` | host | Lobby only; empty text clears the list |
 | `game:returnToLobby` | – | – | host | After game over |
 
@@ -62,7 +62,7 @@ Coordinates are in a fixed 800 × 600 logical space, so every screen size draws 
 | --- | --- | --- | --- |
 | `room:state` | `RoomState` | room | Any change to members, host, scores or game phase |
 | `room:removed` | `"kicked" \| "replaced"` | one socket | Kicked, or the seat was reclaimed from another tab |
-| `game:secret` | `{ turnId, kind: "choices", words }` or `{ turnId, kind: "word", word }` | one socket | Word choices to the drawer; the word to the drawer and to correct guessers |
+| `game:secret` | `{ turnId, kind: "choices", words, levels }` or `{ turnId, kind: "word", word }` | one socket | Word choices to the drawer (`levels[i]` is `"easy"`, `"medium"`, `"hard"`, or `null` for a custom word); the word to the drawer and to correct guessers |
 | `draw:sync` | `Stroke[]` | one socket | Full canvas on join or rejoin |
 | `draw:start`, `draw:points` | as sent | room except sender | Live drawing |
 | `draw:remove` | `strokeId` | room | Undo |

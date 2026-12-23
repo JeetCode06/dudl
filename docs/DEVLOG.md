@@ -184,3 +184,21 @@ Build log for dudl: what was done in each step, the decisions behind it, and pro
 
 - **Domain:** `playdudl.me`, free for a year through the GitHub Student Pack (Namecheap). Its nameservers point to Cloudflare, where the domain and `www` are attached to the Worker; the server's `CLIENT_ORIGIN` lists both. Nameserver changes took about 40 minutes to spread.
 - **Cleanup:** turned on TypeScript's `noUnusedLocals` and `noUnusedParameters` so unused code is a compile error, made values that were only used inside their own file private, removed a dead CSS rule and merged duplicates, fixed comments that no longer matched the code, and added a favicon and link-preview text.
+
+---
+
+## Phone layout (2026-12-24)
+
+- **Problem:** on a phone the room was one long column (board, then chat, then players), so you had to scroll to see the word, the drawing, the scores and the chat together, and the keyboard covered half of it.
+- **Fix:** the room now fills exactly one screen with no page scrolling. The board sits on top at the largest 4:3 size that fits; players and chat sit side by side underneath and scroll on their own. `viewport.ts` reads the visual viewport (the part of the screen the keyboard leaves visible) into a `--app-h` CSS variable, so the layout shrinks to fit when the keyboard opens, and the room bar and top bar hide while typing.
+- Player rows show the name with points underneath; host actions appear when a row is tapped (marked with "⋯"). The drawing tools fit in two rows down to a 360 px wide phone. In the lobby and on the podium the board grows taller, since nobody is drawing.
+- Desktop layout is unchanged.
+
+---
+
+## Word difficulty (2026-12-24)
+
+- **What:** a Difficulty setting in the lobby: Easy, Medium, Hard, or One of each (the default). With One of each, the drawer is offered an easy, a medium and a hard word, each tagged with a coloured label, so they decide how brave to be.
+- **Words:** the built-in list is now split into three lists: 152 easy (single objects anyone can draw), 188 medium (less obvious things, places and actions) and 130 new hard words (ideas, events and sayings such as "black hole", "brain freeze", "all-nighter" and "spill the beans").
+- Difficulty applies to built-in words only. In a custom-only game the setting is hidden; in a mixed game the custom words are added to the built-in words of the chosen level.
+- Scoring is unchanged: harder words are their own reward.

@@ -5,6 +5,10 @@ export type TurnEndReason = "timeUp" | "drawerLeft" | "allGuessed";
 /** "default": built-in list; "custom": host's words only; "mixed": both. */
 export type WordSource = "default" | "mixed" | "custom";
 
+/** How hard the built-in words are. "any" offers the drawer one word of each level. */
+export type WordDifficulty = "any" | "easy" | "medium" | "hard";
+export type WordLevel = Exclude<WordDifficulty, "any">;
+
 export interface GameSettings {
   rounds: number;
   drawTimeSec: number;
@@ -14,6 +18,8 @@ export interface GameSettings {
   /** Letters revealed to guessers during each drawing turn. */
   hints: number;
   wordSource: WordSource;
+  /** Applies to built-in words only. */
+  difficulty: WordDifficulty;
   /** Public rooms are listed on the home screen; private rooms can only be joined by code. */
   isPublic: boolean;
 }
@@ -26,6 +32,7 @@ export const DEFAULT_GAME_SETTINGS: Readonly<GameSettings> = {
   wordChoices: 3,
   hints: 2,
   wordSource: "default",
+  difficulty: "any",
   isPublic: false,
 };
 
@@ -36,9 +43,13 @@ export const ROUND_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 10] as const;
 export const DRAW_TIME_OPTIONS = [30, 45, 60, 80, 100, 120, 150, 180] as const;
 export const HINT_OPTIONS = [0, 1, 2, 3] as const;
 export const WORD_SOURCES: readonly WordSource[] = ["default", "mixed", "custom"];
+export const WORD_DIFFICULTIES: readonly WordDifficulty[] = ["any", "easy", "medium", "hard"];
 
 /** Settings the host can change before a game. */
-export type EditableSettings = Pick<GameSettings, "rounds" | "drawTimeSec" | "hints" | "wordSource" | "isPublic">;
+export type EditableSettings = Pick<
+  GameSettings,
+  "rounds" | "drawTimeSec" | "hints" | "wordSource" | "difficulty" | "isPublic"
+>;
 
 export type GameOverReason = "completed" | "notEnoughPlayers";
 
@@ -104,5 +115,6 @@ export interface PublicRoomSummary {
 
 /** Private information: word choices for the drawer, or the word for the drawer and correct guessers. */
 export type GameSecret =
-  | { turnId: number; kind: "choices"; words: string[] }
+  /** `levels[i]` is the difficulty of `words[i]`, or null for a custom word. */
+  | { turnId: number; kind: "choices"; words: string[]; levels: (WordLevel | null)[] }
   | { turnId: number; kind: "word"; word: string };

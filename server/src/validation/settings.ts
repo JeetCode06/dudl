@@ -1,4 +1,13 @@
-import { DRAW_TIME_OPTIONS, HINT_OPTIONS, ROUND_OPTIONS, WORD_SOURCES, type EditableSettings, type WordSource } from "@dudl/shared";
+import {
+  DRAW_TIME_OPTIONS,
+  HINT_OPTIONS,
+  ROUND_OPTIONS,
+  WORD_DIFFICULTIES,
+  WORD_SOURCES,
+  type EditableSettings,
+  type WordDifficulty,
+  type WordSource,
+} from "@dudl/shared";
 import { getField } from "./payload";
 
 function pick<T extends number | string>(value: unknown, allowed: readonly T[]): T | undefined {
@@ -15,12 +24,14 @@ export function parseSettingsUpdate(payload: unknown): Partial<EditableSettings>
   const drawTimeSec = pick(getField(payload, "drawTimeSec"), DRAW_TIME_OPTIONS);
   const hints = pick(getField(payload, "hints"), HINT_OPTIONS);
   const wordSource = pick<WordSource>(getField(payload, "wordSource"), WORD_SOURCES);
+  const difficulty = pick<WordDifficulty>(getField(payload, "difficulty"), WORD_DIFFICULTIES);
   const isPublic = getField(payload, "isPublic");
 
   if (rounds !== undefined) changes.rounds = rounds;
   if (drawTimeSec !== undefined) changes.drawTimeSec = drawTimeSec;
   if (hints !== undefined) changes.hints = hints;
   if (wordSource !== undefined) changes.wordSource = wordSource;
+  if (difficulty !== undefined) changes.difficulty = difficulty;
   if (typeof isPublic === "boolean") changes.isPublic = isPublic;
   return Object.keys(changes).length > 0 ? changes : null;
 }
