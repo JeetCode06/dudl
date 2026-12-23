@@ -13,13 +13,16 @@ import {
   type RoomState,
 } from "@dudl/shared";
 import { DrawingBoard } from "./canvas/board";
+import { cueForChat, cueForSecond, cuesForStateChange } from "./sound/cues";
+import { isMuted, playSound, setMuted, unlockAudioOnFirstGesture } from "./sound/synth";
 import { syncBoardWithServer } from "./canvas/sync";
 import { byId } from "./dom";
 import { socket } from "./socket";
 import { clearSeat, loadNickname, loadSeat, saveNickname, saveSeat, type SavedSeat } from "./storage";
 import { appendChatMessage, bindChat, clearChat, updateChatInput } from "./views/chat";
 import { setConnectionState } from "./views/connection";
-import { bindGame, renderGame, resetGameView, setGameError } from "./views/game";
+import { bindGame, onCountdownSecond, renderGame, resetGameView, setGameError } from "./views/game";
+import { bindLeaderboard, loadLeaderboard } from "./views/leaderboard";
 import {
   bindLobby,
   hideLobby,
@@ -52,6 +55,25 @@ bindSave(board, () => ({
   roomCode: session?.state.code ?? "",
   word: session?.state.game.revealedWord ?? (session?.secret?.kind === "word" ? session.secret.word : null),
 }));
+
+// Sound
+const soundToggle = byId<HTMLButtonElement>("sound-toggle");
+function renderSoundToggle(): void {
+  const muted = isMuted();
+  soundToggle.setAttribute("aria-pressed", String(muted));
+  soundToggle.title = muted ? "Unmute sounds" : "Mute sounds";
+  soundToggle.setAttribute("aria-label", soundToggle.title);
+}
+soundToggle.addEventListener("click", () => {
+  setMuted(!isMuted());
+  renderSoundToggle();
+});
+renderSoundToggle();
+unlockAudioOnFirstGesture();
+onCountdownSecond((seconds) => {
+  const cue = cueForSecond(session?.state ?? null, seconds);
+  if (cue) playSound(cue);
+});
 
 function setRoomInUrl(code: string | null): void {
   const url = new URL(window.location.href);
@@ -92,6 +114,7 @@ function exitRoom(message?: string): void {
   clearChat();
   hideRoom();
   showLobby(message);
+  void loadLeaderboard();
 }
 
 /** Shared handling for create/join acknowledgements. */
@@ -129,7 +152,7 @@ bindLobby({
     socket.timeout(ACK_TIMEOUT_MS).emit("room:create", { nickname }, handleJoinAck);
   },
 
-  onJoin(rawNickname, rawCode) {
+  onJoin(rawNickname, rawCode, spectate = false) {
     const nickname = normalizeNickname(rawNickname);
     if (!nickname) return setLobbyError(NICKNAME_RULES);
     if (containsProfanity(nickname)) return setLobbyError(NICKNAME_NOT_ALLOWED);
@@ -139,7 +162,7 @@ bindLobby({
     saveNickname(nickname);
     setLobbyError(null);
     setLobbyBusy(true);
-    socket.timeout(ACK_TIMEOUT_MS).emit("room:join", { nickname, code }, handleJoinAck);
+    socket.timeout(ACK_TIMEOUT_MS).emit("room:join", { nickname, code, spectate }, handleJoinAck);
   },
 });
 
@@ -153,6 +176,14 @@ bindRoom({
   },
   onMakeHost(playerId) {
     socket.emit("room:transferHost", playerId);
+  },
+  onSetRole(role) {
+    socket.timeout(ACK_TIMEOUT_MS).emit("room:setRole", role, (err, result) => {
+      const error = err ? "The server did not respond. Please try again." : result.ok ? null : result.error;
+      if (error && session) {
+        appendChatMessage({ id: `local-${Date.now()}`, kind: "system", text: error, tone: "warning" }, session.playerId);
+      }
+    });
   },
 });
 
@@ -186,7 +217,10 @@ bindGame({
 bindChat((text) => socket.emit("chat:send", text));
 
 socket.on("chat:message", (message) => {
-  if (session) appendChatMessage(message, session.playerId);
+  if (!session) return;
+  appendChatMessage(message, session.playerId);
+  const cue = cueForChat(message, session.playerId);
+  if (cue) playSound(cue);
 });
 
 socket.on("rooms:public", (rooms) => renderPublicRooms(rooms));
@@ -225,8 +259,10 @@ socket.on("room:removed", (reason) => {
 
 socket.on("room:state", (state) => {
   if (!session || state.code !== session.state.code) return;
+  const cues = cuesForStateChange(session.state, state, session.playerId);
   session.state = state;
   render();
+  for (const cue of cues) playSound(cue);
 });
 
 socket.on("game:secret", (secret) => {
@@ -243,3 +279,5 @@ prefillLobby({
 });
 setLobbyOnline(socket.connected);
 showLobby();
+bindLeaderboard();
+void loadLeaderboard();

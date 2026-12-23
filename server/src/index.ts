@@ -1,6 +1,9 @@
 import { createServer } from "node:http";
 import { Server } from "socket.io";
 import { config } from "./config";
+import { createHttpHandler } from "./http";
+import { Leaderboard } from "./leaderboard";
+import { openStore } from "./store";
 import { broadcastRoom } from "./handlers/context";
 import { registerChatHandlers } from "./handlers/chat";
 import { registerDrawHandlers } from "./handlers/draw";
@@ -11,15 +14,17 @@ import { applyRateLimits } from "./security/rateLimit";
 import { RoomManager } from "./rooms";
 import type { GameServer } from "./types";
 
-const httpServer = createServer((req, res) => {
-  if (req.url === "/health") {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ ok: true, uptime: process.uptime(), rooms: rooms.size }));
-    return;
-  }
-  res.writeHead(404);
-  res.end();
-});
+const store = await openStore({ databaseUrl: config.databaseUrl, sqlitePath: config.sqlitePath });
+const leaderboard = new Leaderboard(store);
+console.log(`game history storage: ${store.kind}`);
+
+const httpServer = createServer(
+  createHttpHandler({
+    clientOrigins: config.clientOrigins,
+    leaderboard,
+    stats: () => ({ rooms: rooms.size, storage: store.kind }),
+  }),
+);
 
 const io: GameServer = new Server(httpServer, {
   cors: { origin: config.clientOrigins },
@@ -43,6 +48,11 @@ const rooms: RoomManager = new RoomManager((code) => ({
   onChatMessage(message) {
     io.to(code).emit("chat:message", message);
   },
+  onGameOver(standings, reason, rounds) {
+    leaderboard
+      .recordGame(code, rounds, standings, reason)
+      .catch((err: unknown) => console.error("[db] could not save game:", err));
+  },
 }));
 
 initLobby(io, rooms);
@@ -64,3 +74,12 @@ httpServer.listen(config.port, () => {
   console.log(`dudl server listening on http://localhost:${config.port}`);
   console.log(`allowed client origins: ${config.clientOrigins.join(", ")}`);
 });
+
+// Hosts stop the process with SIGTERM on redeploy: close connections and the database cleanly.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    console.log(`${signal} received, shutting down`);
+    void io.close();
+    void store.close().finally(() => process.exit(0));
+  });
+}

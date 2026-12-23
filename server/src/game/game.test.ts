@@ -8,8 +8,18 @@ import { DEFAULT_WORDS, maskWord, maxHints, pickWords } from "./words";
 const { chooseTimeSec, drawTimeSec, revealTimeSec, rounds } = DEFAULT_GAME_SETTINGS;
 const SEC = 1000;
 
-function player(id: string): Player {
-  return { id, socketId: `socket-${id}`, nickname: id, score: 0, joinedAt: 0, token: `token-${id}`, connected: true, graceTimer: null };
+function player(id: string, role: Player["role"] = "player"): Player {
+  return {
+    id,
+    socketId: `socket-${id}`,
+    nickname: id,
+    role,
+    score: 0,
+    joinedAt: 0,
+    token: `token-${id}`,
+    connected: true,
+    graceTimer: null,
+  };
 }
 
 function setup(ids: string[] = ["alice", "bob"]) {
@@ -624,6 +634,140 @@ describe("Disconnected players", () => {
     assert.equal(game.toState().drawerId, "alice");
     runFullTurn();
     assert.equal(game.toState().drawerId, "bob", "bob draws again in the next round");
+  });
+});
+
+describe("Game over hook", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"] }));
+  afterEach(() => mock.timers.reset());
+
+  test("reports the final standings once, with the reason", () => {
+    const ctx = setup(["alice", "bob"]);
+    const calls: { reason: string; names: string[]; rounds: number }[] = [];
+    Object.assign(ctx.hooks, {
+      onGameOver(standings: { nickname: string }[], reason: string, rounds: number) {
+        calls.push({ reason, names: standings.map((s) => s.nickname), rounds });
+      },
+    });
+    ctx.game.updateSettings({ rounds: 1 });
+    ctx.game.start();
+    runFullTurn();
+    runFullTurn();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.reason, "completed");
+    assert.equal(calls[0]!.rounds, 1);
+    assert.deepEqual(calls[0]!.names.sort(), ["alice", "bob"]);
+  });
+});
+
+describe("Spectators", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"] }));
+  afterEach(() => mock.timers.reset());
+
+  function withSpectator(ids: string[] = ["alice", "bob"]) {
+    const ctx = setup(ids);
+    ctx.players.set("sam", player("sam", "spectator"));
+    return ctx;
+  }
+
+  test("do not count towards the players needed to start", () => {
+    const { game } = withSpectator(["alice"]);
+    assert.match(game.start() ?? "", /At least 2 players/);
+  });
+
+  test("never draw, and are left out of turn scores and final standings", () => {
+    const { game } = withSpectator();
+    game.start();
+    const drawers = new Set<string | null>();
+    for (let turn = 0; turn < rounds * 2; turn++) {
+      drawers.add(game.toState().drawerId);
+      if (turn === 0) {
+        mock.timers.tick(chooseTimeSec * SEC);
+        mock.timers.tick(drawTimeSec * SEC);
+        assert.ok(!game.toState().turnScores!.some((s) => s.playerId === "sam"));
+        mock.timers.tick(revealTimeSec * SEC);
+      } else {
+        runFullTurn();
+      }
+    }
+    assert.deepEqual([...drawers].sort(), ["alice", "bob"]);
+    assert.equal(game.toState().phase, "gameOver");
+    assert.deepEqual(game.toState().standings!.map((s) => s.playerId).sort(), ["alice", "bob"]);
+  });
+
+  test("cannot guess, and a message containing the answer stays private", () => {
+    const { game, players, secrets } = startDrawing(["alice", "bob"]);
+    players.set("sam", player("sam", "spectator"));
+    const word = lastSecret(secrets).secret;
+    assert.equal(word.kind, "word");
+    if (word.kind !== "word") return;
+
+    assert.deepEqual(game.submitGuess("sam", word.word), { kind: "hidden" });
+    assert.deepEqual(game.submitGuess("sam", `is it ${word.word}?`), { kind: "hidden" });
+    assert.deepEqual(game.submitGuess("sam", "nice drawing"), { kind: "chat" });
+    assert.equal(players.get("sam")!.score, 0);
+    assert.equal(game.secretFor("sam"), null);
+    assert.ok(!game.playersWhoKnowWord().includes("sam"));
+  });
+
+  test("the turn ends once every player has guessed, without waiting for spectators", () => {
+    const { game, players, word } = startDrawing(["alice", "bob"]);
+    players.set("sam", player("sam", "spectator"));
+    game.submitGuess("bob", word);
+    assert.equal(game.toState().turnEndReason, "allGuessed");
+  });
+
+  test("a drawer who switches to spectating ends their turn", () => {
+    const { game, players } = startDrawing(["alice", "bob", "cara"]);
+    players.get("alice")!.role = "spectator";
+    game.playerLeft("alice");
+    assert.equal(game.toState().phase, "reveal");
+    assert.equal(game.toState().turnEndReason, "drawerLeft");
+  });
+
+  test("the game ends when switching to spectating leaves fewer than two players", () => {
+    const { game, players } = startDrawing(["alice", "bob"]);
+    players.get("bob")!.role = "spectator";
+    game.playerLeft("bob");
+    assert.equal(game.toState().phase, "gameOver");
+    assert.equal(game.toState().gameOverReason, "notEnoughPlayers");
+  });
+
+  test("a spectator who starts playing mid-round gets a turn in that round", () => {
+    const { game, players } = withSpectator();
+    game.start();
+    players.get("sam")!.role = "player";
+    game.playerJoined("sam");
+    runFullTurn();
+    runFullTurn();
+    assert.equal(game.toState().round, 1);
+    assert.equal(game.toState().drawerId, "sam");
+  });
+
+  test("switching away and back does not earn a second turn in the same round", () => {
+    const { game, players } = setup(["alice", "bob", "cara"]);
+    game.start();
+    assert.equal(game.toState().drawerId, "alice");
+    runFullTurn();
+    players.get("alice")!.role = "spectator";
+    game.playerLeft("alice");
+    players.get("alice")!.role = "player";
+    game.playerJoined("alice");
+    runFullTurn();
+    assert.equal(game.toState().drawerId, "cara", "alice is not queued again this round");
+    runFullTurn();
+    assert.equal(game.toState().round, 2);
+    assert.equal(game.toState().drawerId, "alice");
+  });
+
+  test("the drawer's share ignores a guesser who left after guessing", () => {
+    const { game, players, word } = startDrawing(["alice", "bob", "cara", "dan"]);
+    game.submitGuess("bob", word);
+    players.delete("bob");
+    game.playerLeft("bob");
+    mock.timers.tick(drawTimeSec * SEC);
+    const alice = game.toState().turnScores!.find((s) => s.playerId === "alice");
+    assert.equal(alice?.points, 0, "neither remaining guesser got it");
   });
 });
 

@@ -1,5 +1,5 @@
 import { censorProfanity, sanitizeChatText, type ChatMessage } from "@dudl/shared";
-import { nextMessageId } from "../chat";
+import { nextMessageId, systemMessage } from "../chat";
 import type { RoomManager } from "../rooms";
 import type { GameServer, GameSocket } from "../types";
 import { broadcastRoom, currentRoom } from "./context";
@@ -11,7 +11,8 @@ import { safe } from "./safe";
  *
  * - correct guesses are never echoed; the game announces them instead;
  * - messages that contain the answer are shown only to their sender;
- * - the drawer and players who already guessed can only talk to each other.
+ * - the drawer and players who already guessed can only talk to each other;
+ * - spectators cannot guess, and never learn the word.
  */
 export function registerChatHandlers(io: GameServer, socket: GameSocket, rooms: RoomManager): void {
   socket.on(
@@ -55,6 +56,9 @@ export function registerChatHandlers(io: GameServer, socket: GameSocket, rooms: 
         case "hidden":
           // Looks sent to the sender, but nobody else receives it.
           socket.emit("chat:message", playerMessage("all"));
+          if (player.role === "spectator") {
+            socket.emit("chat:message", systemMessage("Spectators can't guess, so only you can see that message.", "info"));
+          }
           break;
 
         case "knowsWord": {

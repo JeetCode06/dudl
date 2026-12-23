@@ -95,6 +95,8 @@ export interface PublicRoomSummary {
   hostName: string;
   playerCount: number;
   maxPlayers: number;
+  spectatorCount: number;
+  maxSpectators: number;
   phase: GamePhase;
   round: number;
   totalRounds: number;

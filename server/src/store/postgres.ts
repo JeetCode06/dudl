@@ -1,0 +1,57 @@
+import pg from "pg";
+import { schemaSql, toLeaderboardRow, topPlayersSql, type TopPlayerRow } from "./schema";
+import { nicknameKey, type GameRecord, type GameStore, type LeaderboardRow } from "./types";
+
+/**
+ * PostgreSQL, used in production where the server's disk is not permanent.
+ * Every query uses $1-style parameters, never string concatenation, so player
+ * input cannot change the SQL (no SQL injection).
+ */
+export class PostgresStore implements GameStore {
+  readonly kind = "postgres";
+  private readonly pool: pg.Pool;
+
+  constructor(connectionString: string) {
+    this.pool = new pg.Pool({ connectionString, max: 5, idleTimeoutMillis: 30_000 });
+    // An idle connection dropped by the database must not crash the process.
+    this.pool.on("error", (err) => console.error("[db] idle client error:", err.message));
+  }
+
+  async init(): Promise<void> {
+    await this.pool.query(schemaSql("SERIAL PRIMARY KEY", "TIMESTAMPTZ"));
+  }
+
+  async recordGame(game: GameRecord): Promise<void> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query<{ id: number }>(
+        "INSERT INTO games (room_code, rounds, finished_at) VALUES ($1, $2, $3) RETURNING id",
+        [game.roomCode, game.rounds, game.finishedAt],
+      );
+      const gameId = rows[0]!.id;
+      for (const r of game.results) {
+        await client.query(
+          "INSERT INTO game_players (game_id, nickname, nickname_key, score, rank) VALUES ($1, $2, $3, $4, $5)",
+          [gameId, r.nickname, nicknameKey(r.nickname), r.score, r.rank],
+        );
+      }
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async topPlayers(limit: number): Promise<LeaderboardRow[]> {
+    // COUNT and SUM return 64-bit numbers, which pg gives back as strings; cast to int.
+    const { rows } = await this.pool.query<TopPlayerRow>(topPlayersSql("$1", (e) => `(${e})::int`), [limit]);
+    return rows.map(toLeaderboardRow);
+  }
+
+  async close(): Promise<void> {
+    await this.pool.end();
+  }
+}

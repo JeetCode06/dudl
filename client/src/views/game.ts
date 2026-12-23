@@ -32,6 +32,11 @@ const toolbar = byId<HTMLDivElement>("toolbar");
 const countdown = new Countdown(byId("timer"), byId("timer-label"), byId("timer-bar"));
 
 let handlers: GameHandlers | null = null;
+
+/** Registers a callback for each second of the phase countdown. */
+export function onCountdownSecond(callback: (secondsLeft: number) => void): void {
+  countdown.onSecond = callback;
+}
 let errorMessage: string | null = null;
 let lastPhaseKey = "";
 let lastOverlayKey = "";
@@ -70,6 +75,8 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
   const game = state.game;
   const isHost = state.hostId === selfId;
   const isDrawer = game.drawerId === selfId;
+  const isSpectator = state.players.find((p) => p.id === selfId)?.role === "spectator";
+  const playerCount = state.players.filter((p) => p.role === "player").length;
   const drawerName = state.players.find((p) => p.id === game.drawerId)?.nickname ?? "The drawer";
   const hostName = state.players.find((p) => p.id === state.hostId)?.nickname ?? "the host";
   const mySecret = secret && secret.turnId === game.turnId ? secret : null;
@@ -101,6 +108,7 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
     turnId: game.turnId,
     isHost,
     isDrawer,
+    isSpectator,
     hostName,
     drawerName,
     choices: mySecret?.kind === "choices" ? mySecret.words : null,
@@ -122,7 +130,7 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
     overlay.dataset.phase = game.phase;
     overlayContent.replaceChildren(...content);
   }
-  if (lobbyStatus) updateLobbyStatus(lobbyStatus, state.players.length);
+  if (lobbyStatus) updateLobbyStatus(lobbyStatus, playerCount);
 
   function renderOverlay(): HTMLElement[] {
     switch (game.phase) {
@@ -136,6 +144,9 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
         } else {
           items.push(createEl("p", { className: "settings-summary", text: settingsSummary(state) }));
           items.push(createEl("p", { text: `Waiting for ${hostName} to start the game.` }));
+        }
+        if (isSpectator) {
+          items.push(createEl("p", { className: "muted", text: "You're watching. Choose Play at the top to join in." }));
         }
         return withError(items);
       }

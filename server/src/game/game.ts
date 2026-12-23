@@ -29,6 +29,8 @@ export interface GameHooks {
   onCanvasCleared(): void;
   /** Post a message to everyone in the room's chat. */
   onChatMessage(message: ChatMessage): void;
+  /** The game has ended; used to save results. */
+  onGameOver?(standings: readonly Standing[], reason: GameOverReason, rounds: number): void;
 }
 
 /** How a chat message should be handled, decided by the game. */
@@ -66,6 +68,8 @@ export class Game {
 
   /** Players still to draw in the current round, in order. */
   private queue: string[] = [];
+  /** Players who have already had a turn this round, so rejoining cannot earn a second one. */
+  private readonly drawnThisRound = new Set<string>();
   private choices: string[] = [];
   private word: string | null = null;
   /** Points earned by each player who guessed this turn, in guess order. */
@@ -92,6 +96,11 @@ export class Game {
   }
 
   // Queries
+
+  /** Members who take part in the game. Spectators are in the map too but never draw, guess or score. */
+  private participants(): Player[] {
+    return [...this.players.values()].filter((p) => p.role === "player");
+  }
 
   get settings(): Readonly<GameSettings> {
     return this.currentSettings;
@@ -155,7 +164,7 @@ export class Game {
   /** Starts a new game. Returns an error message, or null on success. */
   start(): string | null {
     if (this.isRunning) return "A game is already in progress.";
-    if (this.players.size < MIN_PLAYERS_TO_START) {
+    if (this.participants().length < MIN_PLAYERS_TO_START) {
       return `At least ${MIN_PLAYERS_TO_START} players are needed to start.`;
     }
     if (this.currentSettings.wordSource === "custom" && this.customWords.length < this.currentSettings.wordChoices) {
@@ -200,6 +209,10 @@ export class Game {
    */
   submitGuess(playerId: string, text: string): GuessOutcome {
     if (this.phase !== "drawing" || !this.word || !this.drawerId) return { kind: "chat" };
+    // Spectators cannot score; a message that would give the answer away stays with its sender.
+    if (this.players.get(playerId)?.role === "spectator") {
+      return containsAnswer(text, this.word) ? { kind: "hidden" } : { kind: "chat" };
+    }
     if (playerId === this.drawerId || this.guesses.has(playerId)) return { kind: "knowsWord" };
 
     if (isCorrectGuess(text, this.word)) {
@@ -233,9 +246,11 @@ export class Game {
     return true;
   }
 
+  /** A player joined, or a spectator started playing. */
   playerJoined(playerId: string): void {
-    // Late joiners still get a turn in the current round.
-    if (this.isRunning) this.queue.push(playerId);
+    // Late joiners still get a turn in the current round, unless they already had one.
+    if (!this.isRunning || this.drawnThisRound.has(playerId) || this.queue.includes(playerId)) return;
+    this.queue.push(playerId);
   }
 
   /**
@@ -251,12 +266,15 @@ export class Game {
     if (this.phase === "drawing" && this.everyoneGuessed()) this.endTurn("allGuessed");
   }
 
-  /** Must be called after the player has been removed from the players map. */
+  /**
+   * A player left the room or became a spectator. Must be called after the
+   * player has been removed from the map or their role has changed.
+   */
   playerLeft(playerId: string): void {
     this.queue = this.queue.filter((id) => id !== playerId);
     if (!this.isRunning) return;
 
-    if (this.players.size < MIN_PLAYERS_TO_START) {
+    if (this.participants().length < MIN_PLAYERS_TO_START) {
       this.endGame("notEnoughPlayers");
       return;
     }
@@ -274,11 +292,14 @@ export class Game {
 
     const word = this.word;
     const drawer = this.drawerId ? this.players.get(this.drawerId) : undefined;
-    const guessers = [...this.players.keys()].filter((id) => id !== this.drawerId);
-    const drawerScore = drawer ? drawerPoints(this.guesses.size, guessers.length) : 0;
+    const participants = this.participants();
+    // Only guessers still playing count, so someone who guessed and then left cannot skew the ratio.
+    const guessers = participants.filter((p) => p.id !== this.drawerId);
+    const correct = guessers.filter((p) => this.guesses.has(p.id)).length;
+    const drawerScore = drawer ? drawerPoints(correct, guessers.length) : 0;
     if (drawer) drawer.score += drawerScore;
 
-    const scores: TurnScore[] = [...this.players.values()]
+    const scores: TurnScore[] = participants
       .map((p) => ({
         playerId: p.id,
         nickname: p.nickname,
@@ -306,14 +327,18 @@ export class Game {
       this.endGame("completed");
       return;
     }
-    this.queue = [...this.players.keys()];
+    this.queue = this.participants().map((p) => p.id);
+    this.drawnThisRound.clear();
     this.hooks.onChatMessage(systemMessage(`Round ${this.round} of ${this.settings.rounds}.`));
     this.startNextTurn();
   }
 
   private startNextTurn(): void {
-    // Skip players who have left or are currently disconnected.
-    const canDraw = (id: string) => this.players.get(id)?.connected === true;
+    // Skip players who have left, are disconnected or are now spectating.
+    const canDraw = (id: string) => {
+      const player = this.players.get(id);
+      return player?.connected === true && player.role === "player";
+    };
     let next = this.queue.shift();
     while (next !== undefined && !canDraw(next)) next = this.queue.shift();
     if (next === undefined) {
@@ -323,6 +348,7 @@ export class Game {
 
     this.turnId += 1;
     this.drawerId = next;
+    this.drawnThisRound.add(next);
     this.word = null;
     this.lastTurn = null;
     this.guesses.clear();
@@ -353,14 +379,16 @@ export class Game {
     this.clearTimer();
     this.phase = "gameOver";
     this.gameOverReason = reason;
-    this.standings = rankPlayers([...this.players.values()]);
+    this.standings = rankPlayers(this.participants());
     this.drawerId = null;
     this.word = null;
     this.choices = [];
     this.queue = [];
+    this.drawnThisRound.clear();
     this.lastTurn = null;
     this.guesses.clear();
     this.hooks.onChatMessage(systemMessage(gameOverMessage(this.standings, reason), "success"));
+    this.hooks.onGameOver?.(this.standings, reason, this.settings.rounds);
   }
 
   private wordList(): readonly string[] {
@@ -402,7 +430,7 @@ export class Game {
 
   /** True when every connected guesser has guessed. Disconnected players are not waited for. */
   private everyoneGuessed(): boolean {
-    const guessers = [...this.players.values()].filter((p) => p.id !== this.drawerId && p.connected);
+    const guessers = this.participants().filter((p) => p.id !== this.drawerId && p.connected);
     return guessers.length > 0 && guessers.every((p) => this.guesses.has(p.id));
   }
 

@@ -1,7 +1,7 @@
 import type { ChatMessage } from "./chat";
 import type { Stroke } from "./drawing";
 import type { EditableSettings, GameSecret, PublicRoomSummary } from "./game";
-import type { AckResult, RoomState } from "./types";
+import type { AckResult, PlayerRole, RoomState } from "./types";
 
 /**
  * Socket event contract. Both Server and Socket are parameterised with these
@@ -51,7 +51,11 @@ export interface ServerToClientEvents {
 
 export interface ClientToServerEvents {
   "room:create": (payload: { nickname: string }, ack: (result: JoinedRoomAck) => void) => void;
-  "room:join": (payload: { nickname: string; code: string }, ack: (result: JoinedRoomAck) => void) => void;
+  /** `spectate: true` joins as a spectator, which works even when the room is full of players. */
+  "room:join": (
+    payload: { nickname: string; code: string; spectate?: boolean },
+    ack: (result: JoinedRoomAck) => void,
+  ) => void;
   "room:leave": () => void;
   /** Reclaims a held seat after a refresh or reconnect. */
   "room:rejoin": (payload: { code: string; token: string }, ack: (result: JoinedRoomAck) => void) => void;
@@ -59,6 +63,8 @@ export interface ClientToServerEvents {
   "room:kick": (playerId: string) => void;
   /** Host only. */
   "room:transferHost": (playerId: string) => void;
+  /** Switch between playing and watching. Joining mid-game queues a turn in the current round. */
+  "room:setRole": (role: PlayerRole, ack: (result: AckResult) => void) => void;
 
   "draw:start": (stroke: Stroke) => void;
   "draw:points": (batch: StrokePoints) => void;

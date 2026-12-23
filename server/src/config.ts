@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { fileURLToPath } from "node:url";
 import { DEFAULT_RECONNECT_GRACE_MS } from "@dudl/shared";
 
 /** Reads settings from environment variables (server/.env in dev, the host's env in production). */
@@ -20,4 +21,8 @@ export const config = {
   reconnectGraceMs: Number(process.env.RECONNECT_GRACE_MS ?? DEFAULT_RECONNECT_GRACE_MS),
   /** Multiplies every rate limit. Keep at 1 in production; raised only by automated tests. */
   rateLimitScale: Math.max(1, Number(process.env.RATE_LIMIT_SCALE ?? 1) || 1),
+  /** PostgreSQL connection string. When unset, a local SQLite file is used instead. */
+  databaseUrl: process.env.DATABASE_URL || undefined,
+  /** SQLite file location. Defaults to server/data/dudl.sqlite (git-ignored). */
+  sqlitePath: process.env.SQLITE_PATH || fileURLToPath(new URL("../data/dudl.sqlite", import.meta.url)),
 } as const;

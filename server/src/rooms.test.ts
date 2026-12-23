@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, mock, test } from "node:test";
+import { MAX_PLAYERS_PER_ROOM, MAX_SPECTATORS_PER_ROOM } from "@dudl/shared";
 import { RoomManager } from "./rooms";
 
 const noHooks = () => ({
@@ -75,5 +76,52 @@ describe("RoomManager seats", () => {
     assert.equal(room.hostId, bob.id);
     assert.equal(rooms.transferHost(room, "nobody"), false);
     assert.notEqual(room.hostId, alice.id);
+  });
+});
+
+describe("RoomManager roles", () => {
+  test("spectators can join a room that is full of players", () => {
+    const rooms = new RoomManager(noHooks);
+    const { room } = rooms.create("s-0", "P0");
+    for (let i = 1; i < MAX_PLAYERS_PER_ROOM; i++) assert.ok(rooms.join(room.code, `s-${i}`, `P${i}`).ok);
+
+    const refused = rooms.join(room.code, "s-x", "Late");
+    assert.ok(!refused.ok && /full/.test(refused.error));
+    const watcher = rooms.join(room.code, "s-x", "Late", "spectator");
+    assert.ok(watcher.ok);
+    assert.equal(rooms.toState(room).players.find((p) => p.nickname === "Late")?.role, "spectator");
+
+    // A full room cannot take another player, so the spectator cannot switch.
+    assert.match(rooms.setRole(room, watcher.player.id, "player") ?? "", /full/);
+  });
+
+  test("spectators are capped separately", () => {
+    const rooms = new RoomManager(noHooks);
+    const { room } = rooms.create("s-0", "Host");
+    for (let i = 0; i < MAX_SPECTATORS_PER_ROOM; i++) {
+      assert.ok(rooms.join(room.code, `s-w${i}`, `W${i}`, "spectator").ok);
+    }
+    assert.ok(!rooms.join(room.code, "s-extra", "Extra", "spectator").ok);
+    assert.ok(rooms.join(room.code, "s-p", "Player").ok);
+  });
+
+  test("the host role prefers a connected player over a spectator", () => {
+    const rooms = new RoomManager(noHooks);
+    const { room, player: host } = rooms.create("s-h", "Host");
+    const watcher = rooms.join(room.code, "s-w", "Watcher", "spectator");
+    const bob = rooms.join(room.code, "s-b", "Bob");
+    assert.ok(watcher.ok && bob.ok);
+    rooms.leave(room.code, host.id);
+    assert.equal(room.hostId, bob.player.id);
+  });
+
+  test("public listings count players and spectators separately", () => {
+    const rooms = new RoomManager(noHooks);
+    const { room } = rooms.create("s-h", "Host");
+    room.game.updateSettings({ isPublic: true });
+    rooms.join(room.code, "s-w", "Watcher", "spectator");
+    const [listed] = rooms.listPublic();
+    assert.equal(listed?.playerCount, 1);
+    assert.equal(listed?.spectatorCount, 1);
   });
 });

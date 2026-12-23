@@ -29,7 +29,7 @@ Every handler treats incoming data as `unknown` and checks it before use. Invali
 
 ## Memory limits
 
-So that one client cannot make the server run out of memory: 500 points per stroke, 5,000 strokes and 100,000 points per room, 12 players per room, 50 redo steps.
+So that one client cannot make the server run out of memory: 500 points per stroke, 5,000 strokes and 100,000 points per room, 12 players and 20 spectators per room, 50 redo steps.
 
 ## Rate limiting (`server/src/security/rateLimit.ts`)
 
@@ -40,7 +40,7 @@ Each connection has a **token bucket** per kind of action. A bucket holds a few 
 | Chat | `chat:send` | 5 | 1 per second |
 | Drawing | `draw:start`, `draw:points` | 120 | 60 per second |
 | Drawing tools | undo, redo, clear | 10 | 4 per second |
-| Room | create, join, rejoin, leave, kick, host transfer | 6 | 1 every 2 seconds |
+| Room | create, join, rejoin, leave, kick, host transfer, switch role | 6 | 1 every 2 seconds |
 | Game | start, choose word, settings, custom words | 10 | 2 per second |
 | Everything | any event | 200 | 100 per second |
 
@@ -62,6 +62,22 @@ Used for nicknames (rejected), chat (bad words replaced by `*`) and custom words
 
 No word list catches everything. The goal is to stop casual abuse without blocking normal conversation.
 
+## Spectators
+
+- Spectators are never sent the word, not even after the turn has started, and their guesses never score. Otherwise a player could open a second tab as a spectator to read the answer.
+- A spectator's message that contains the answer is shown only to them (with a note explaining why), so watching cannot be used to spoil the round.
+- Spectators cannot draw: drawing is allowed only for the current drawer.
+- Switching from playing to watching and back cannot earn a second turn in the same round.
+- Spectators have their own cap (20 per room) so watchers never take player seats.
+
+## Database
+
+- Every query uses parameters (`$1`, `?`), never text pasted into SQL, so a nickname like `x'); DROP TABLE games;--` is stored as an ordinary name (covered by a test).
+- Games are written by the server when a game ends; the HTTP API is read-only (`GET` only) and `limit` is clamped to 1–50.
+- Each game is saved in a transaction: either all of its results are stored or none are.
+- The connection string lives in `DATABASE_URL` on the server, never in the repository or the client.
+- The leaderboard API sends CORS headers only to the configured client origins.
+
 ## Reconnect tokens
 
 Each seat has a random 144-bit token, sent only to its owner and stored in that tab's `sessionStorage`. It is never included in broadcast state, because it is the proof that lets a player reclaim their seat. Kicking a player deletes the seat, so the token stops working.
@@ -73,4 +89,5 @@ All user text (nicknames, chat, words) is inserted with `textContent`, never `in
 ## Known limitations
 
 - There are no accounts, so a kicked player can rejoin under a new name with the room code.
+- The leaderboard groups players by nickname without accounts, so anyone can play under someone else's name, and two friends in two tabs can play each other to collect points. Accounts would be needed to prevent this.
 - Limits are per connection; someone opening many connections could still create load. A production deployment would add per-IP limits at a proxy (for example the hosting platform's).

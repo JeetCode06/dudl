@@ -1,8 +1,10 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import {
   MAX_PLAYERS_PER_ROOM,
+  MAX_SPECTATORS_PER_ROOM,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
+  type PlayerRole,
   type PublicRoomSummary,
   type RoomState,
 } from "@dudl/shared";
@@ -14,6 +16,7 @@ export interface Player {
   /** Empty while the player is disconnected. */
   socketId: string;
   nickname: string;
+  role: PlayerRole;
   score: number;
   joinedAt: number;
   /** Secret used to reclaim this seat after a reconnect. Never broadcast. */
@@ -72,20 +75,38 @@ export class RoomManager {
     return { room, player };
   }
 
-  join(code: string, socketId: string, nickname: string): JoinResult {
+  join(code: string, socketId: string, nickname: string, role: PlayerRole = "player"): JoinResult {
     const room = this.rooms.get(code);
     if (!room) return { ok: false, error: "Room not found. Check the code and try again." };
-    if (room.players.size >= MAX_PLAYERS_PER_ROOM) return { ok: false, error: "This room is full." };
+    const full = roomFullError(room, role);
+    if (full) return { ok: false, error: full };
 
     const taken = [...room.players.values()].some(
       (p) => p.nickname.toLowerCase() === nickname.toLowerCase(),
     );
     if (taken) return { ok: false, error: "That nickname is already taken in this room." };
 
-    const player = this.createPlayer(socketId, nickname);
+    const player = this.createPlayer(socketId, nickname, role);
     room.players.set(player.id, player);
-    room.game.playerJoined(player.id);
+    if (role === "player") room.game.playerJoined(player.id);
     return { ok: true, room, player };
+  }
+
+  /**
+   * Switches a member between playing and watching. Returns an error message,
+   * or null on success (including when the role is unchanged).
+   */
+  setRole(room: Room, playerId: string, role: PlayerRole): string | null {
+    const player = room.players.get(playerId);
+    if (!player) return "You are not in this room.";
+    if (player.role === role) return null;
+    const full = roomFullError(room, role);
+    if (full) return full;
+
+    player.role = role;
+    if (role === "player") room.game.playerJoined(playerId);
+    else room.game.playerLeft(playerId);
+    return null;
   }
 
   /**
@@ -159,26 +180,36 @@ export class RoomManager {
     return true;
   }
 
-  /** Picks the longest-standing connected player (or anyone, if all are offline). */
+  /**
+   * Picks the longest-standing connected player, then a connected spectator,
+   * then anyone (if everybody is offline).
+   */
   private reassignHost(room: Room, previousHostId: string): void {
     const others = [...room.players.values()].filter((p) => p.id !== previousHostId);
-    const next = others.find((p) => p.connected) ?? others[0];
+    const next =
+      others.find((p) => p.connected && p.role === "player") ?? others.find((p) => p.connected) ?? others[0];
     if (next) room.hostId = next.id;
   }
 
-  /** Public rooms with space left, fullest first, for the home screen. */
+  /** Public rooms that someone can still join or watch, most players first, for the home screen. */
   listPublic(limit = 30): PublicRoomSummary[] {
     return [...this.rooms.values()]
-      .filter((room) => room.game.settings.isPublic && room.players.size < MAX_PLAYERS_PER_ROOM)
-      .sort((a, b) => b.players.size - a.players.size || a.createdAt - b.createdAt)
+      .filter(
+        (room) =>
+          room.game.settings.isPublic &&
+          (countRole(room, "player") < MAX_PLAYERS_PER_ROOM || countRole(room, "spectator") < MAX_SPECTATORS_PER_ROOM),
+      )
+      .sort((a, b) => countRole(b, "player") - countRole(a, "player") || a.createdAt - b.createdAt)
       .slice(0, limit)
       .map((room) => {
         const game = room.game.toState();
         return {
           code: room.code,
           hostName: room.players.get(room.hostId)?.nickname ?? "",
-          playerCount: room.players.size,
+          playerCount: countRole(room, "player"),
           maxPlayers: MAX_PLAYERS_PER_ROOM,
+          spectatorCount: countRole(room, "spectator"),
+          maxSpectators: MAX_SPECTATORS_PER_ROOM,
           phase: game.phase,
           round: game.round,
           totalRounds: game.totalRounds,
@@ -200,17 +231,19 @@ export class RoomManager {
         nickname: p.nickname,
         score: p.score,
         isHost: p.id === room.hostId,
+        role: p.role,
         connected: p.connected,
       })),
       game: room.game.toState(),
     };
   }
 
-  private createPlayer(socketId: string, nickname: string): Player {
+  private createPlayer(socketId: string, nickname: string, role: PlayerRole = "player"): Player {
     return {
       id: randomUUID(),
       socketId,
       nickname,
+      role,
       score: 0,
       joinedAt: Date.now(),
       token: randomBytes(18).toString("base64url"),
@@ -229,4 +262,20 @@ export class RoomManager {
       if (!this.rooms.has(code)) return code;
     }
   }
+}
+
+export function countRole(room: Room, role: PlayerRole): number {
+  let count = 0;
+  for (const player of room.players.values()) if (player.role === role) count += 1;
+  return count;
+}
+
+function roomFullError(room: Room, role: PlayerRole): string | null {
+  if (role === "player" && countRole(room, "player") >= MAX_PLAYERS_PER_ROOM) {
+    return "This room is full. You can still watch.";
+  }
+  if (role === "spectator" && countRole(room, "spectator") >= MAX_SPECTATORS_PER_ROOM) {
+    return "This room has the maximum number of spectators.";
+  }
+  return null;
 }

@@ -5,6 +5,8 @@ export const ROOM_CODE_LENGTH = 6;
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 export const MAX_PLAYERS_PER_ROOM = 12;
+/** Spectators watch without playing and do not count towards MAX_PLAYERS_PER_ROOM. */
+export const MAX_SPECTATORS_PER_ROOM = 20;
 
 /** How long a disconnected player's seat and score are kept for them to reconnect. */
 export const DEFAULT_RECONNECT_GRACE_MS = 30_000;

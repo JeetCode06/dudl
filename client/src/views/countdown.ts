@@ -8,6 +8,9 @@ export class Countdown {
   private deadline = 0;
   private duration = 1;
   private interval: ReturnType<typeof setInterval> | null = null;
+  private lastSecond = -1;
+  /** Called each time the displayed number of seconds changes. */
+  onSecond: ((secondsLeft: number) => void) | null = null;
 
   constructor(
     private readonly container: HTMLElement,
@@ -27,13 +30,19 @@ export class Countdown {
     if (this.interval) clearInterval(this.interval);
     this.interval = null;
     this.container.hidden = true;
+    this.lastSecond = -1;
     this.label.textContent = "";
     this.bar.style.transform = "scaleX(0)";
   }
 
   private update(): void {
     const left = Math.max(0, this.deadline - performance.now());
-    this.label.textContent = String(Math.ceil(left / 1000));
+    const seconds = Math.ceil(left / 1000);
+    this.label.textContent = String(seconds);
+    if (seconds !== this.lastSecond) {
+      this.lastSecond = seconds;
+      this.onSecond?.(seconds);
+    }
     this.bar.style.transform = `scaleX(${left / this.duration})`;
     this.container.dataset.urgent = String(left <= 10_000);
   }

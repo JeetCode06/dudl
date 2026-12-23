@@ -26,15 +26,19 @@ export function clearChat(): void {
 /** Adapts the input hint to what a message will do right now. */
 export function updateChatInput(state: RoomState, selfId: string, online: boolean): void {
   const { phase, drawerId, guessedIds } = state.game;
+  const spectating = state.players.find((p) => p.id === selfId)?.role === "spectator";
   const drawing = phase === "drawing";
-  const knowsWord = drawing && (drawerId === selfId || guessedIds.includes(selfId));
+  const knowsWord = drawing && !spectating && (drawerId === selfId || guessedIds.includes(selfId));
+  const guessing = drawing && !spectating && !knowsWord;
 
-  input.placeholder = !drawing
-    ? "Type a message…"
+  input.placeholder = spectating
+    ? "Chat (spectators can't guess)…"
     : knowsWord
       ? "Only players who guessed will see this"
-      : "Type your guess…";
-  form.dataset.mode = knowsWord ? "guessed" : drawing ? "guess" : "chat";
+      : guessing
+        ? "Type your guess…"
+        : "Type a message…";
+  form.dataset.mode = knowsWord ? "guessed" : guessing ? "guess" : "chat";
   input.disabled = !online;
 }
 

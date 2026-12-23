@@ -3,7 +3,7 @@ import { byId, createEl } from "../dom";
 
 export interface LobbyHandlers {
   onCreate(nickname: string): void;
-  onJoin(nickname: string, code: string): void;
+  onJoin(nickname: string, code: string, spectate?: boolean): void;
 }
 
 const view = byId<HTMLElement>("lobby-view");
@@ -12,6 +12,7 @@ const nicknameInput = byId<HTMLInputElement>("nickname-input");
 const codeInput = byId<HTMLInputElement>("code-input");
 const createButton = byId<HTMLButtonElement>("create-button");
 const joinButton = byId<HTMLButtonElement>("join-button");
+const watchButton = byId<HTMLButtonElement>("watch-button");
 const errorEl = byId<HTMLParagraphElement>("lobby-error");
 const publicList = byId<HTMLUListElement>("public-room-list");
 const publicEmpty = byId<HTMLParagraphElement>("public-rooms-empty");
@@ -24,7 +25,10 @@ function syncButtons(): void {
   const disabled = busy || !online;
   createButton.disabled = disabled;
   joinButton.disabled = disabled;
-  for (const button of publicList.querySelectorAll("button")) button.disabled = disabled;
+  watchButton.disabled = disabled;
+  for (const button of publicList.querySelectorAll<HTMLButtonElement>("button")) {
+    button.disabled = disabled || button.dataset.full === "true";
+  }
 }
 
 const PHASE_LABELS: Record<PublicRoomSummary["phase"], (room: PublicRoomSummary) => string> = {
@@ -42,24 +46,37 @@ export function renderPublicRooms(rooms: PublicRoomSummary[]): void {
     ...rooms.map((room) => {
       const li = createEl("li", { className: "public-room" });
       const info = createEl("div", { className: "public-room-info" });
+      const watching = room.spectatorCount > 0 ? ` · ${room.spectatorCount} watching` : "";
       info.append(
         createEl("span", { className: "public-room-host", text: `${room.hostName}'s room` }),
         createEl("span", {
           className: "public-room-meta",
-          text: `${room.playerCount}/${room.maxPlayers} players · ${PHASE_LABELS[room.phase](room)}`,
+          text: `${room.playerCount}/${room.maxPlayers} players${watching} · ${PHASE_LABELS[room.phase](room)}`,
         }),
       );
-      const join = createEl("button", { className: "button", text: "Join" });
-      join.type = "button";
-      join.disabled = busy || !online;
-      join.addEventListener("click", () => {
-        codeInput.value = room.code;
-        lobbyHandlers?.onJoin(nicknameInput.value, room.code);
-      });
-      li.append(info, join);
+      const actions = createEl("div", { className: "public-room-actions" });
+      const playersFull = room.playerCount >= room.maxPlayers;
+      const watchersFull = room.spectatorCount >= room.maxSpectators;
+      actions.append(
+        roomButton(room.code, playersFull ? "Full" : "Join", "button", playersFull, false),
+        roomButton(room.code, "Watch", "button ghost", watchersFull, true),
+      );
+      li.append(info, actions);
       return li;
     }),
   );
+}
+
+function roomButton(code: string, label: string, className: string, full: boolean, spectate: boolean): HTMLButtonElement {
+  const button = createEl("button", { className, text: label });
+  button.type = "button";
+  button.dataset.full = String(full);
+  button.disabled = full || busy || !online;
+  button.addEventListener("click", () => {
+    codeInput.value = code;
+    lobbyHandlers?.onJoin(nicknameInput.value, code, spectate);
+  });
+  return button;
 }
 
 export function bindLobby(handlers: LobbyHandlers): void {
@@ -71,6 +88,10 @@ export function bindLobby(handlers: LobbyHandlers): void {
 
   joinButton.addEventListener("click", () => {
     handlers.onJoin(nicknameInput.value, codeInput.value);
+  });
+
+  watchButton.addEventListener("click", () => {
+    handlers.onJoin(nicknameInput.value, codeInput.value, true);
   });
 
   codeInput.addEventListener("keydown", (event) => {

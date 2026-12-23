@@ -5,7 +5,10 @@ import {
   containsProfanity,
   normalizeNickname,
   normalizeRoomCode,
+  PLAYER_ROLES,
+  type AckResult,
   type JoinedRoomAck,
+  type PlayerRole,
 } from "@dudl/shared";
 import { systemMessage } from "../chat";
 import { config } from "../config";
@@ -87,6 +90,7 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
       if (containsProfanity(nickname)) return reply({ ok: false, error: NICKNAME_NOT_ALLOWED });
       const code = normalizeRoomCode(getField(payload, "code"));
       if (!code) return reply({ ok: false, error: ROOM_CODE_RULES });
+      const role: PlayerRole = getField(payload, "spectate") === true ? "spectator" : "player";
 
       // Already a member of this room: return the current seat unchanged.
       const ctx = currentRoom(socket, rooms);
@@ -99,14 +103,15 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
       if (!rooms.get(code)) return reply({ ok: false, error: "Room not found. Check the code and try again." });
 
       leaveCurrentRoom();
-      const result = rooms.join(code, socket.id, nickname);
+      const result = rooms.join(code, socket.id, nickname, role);
       if (!result.ok) return reply({ ok: false, error: result.error });
       takeSeat(result.room, result.player);
 
       reply(seatReply(result.room, result.player));
       socket.emit("draw:sync", result.room.canvas.snapshot());
       socket.to(code).emit("room:state", rooms.toState(result.room));
-      io.to(code).emit("chat:message", systemMessage(`${nickname} joined the room.`, "success"));
+      const joined = role === "spectator" ? `${nickname} is watching.` : `${nickname} joined the room.`;
+      io.to(code).emit("chat:message", systemMessage(joined, "success"));
       roomListChanged();
     }),
   );
@@ -189,6 +194,29 @@ export function registerRoomHandlers(io: GameServer, socket: GameSocket, rooms: 
       if (!rooms.transferHost(ctx.room, targetId)) return;
       const nickname = ctx.room.players.get(targetId)?.nickname ?? "A player";
       io.to(ctx.room.code).emit("chat:message", systemMessage(`${nickname} is now the host.`, "info"));
+      broadcastRoom(io, rooms, ctx.room);
+    }),
+  );
+
+  socket.on(
+    "room:setRole",
+    safe("room:setRole", (role: unknown, ack: unknown) => {
+      if (typeof ack !== "function") return;
+      const reply = ack as (result: AckResult) => void;
+      if (typeof role !== "string" || !PLAYER_ROLES.includes(role as PlayerRole)) {
+        return reply({ ok: false, error: "Unknown role." });
+      }
+      const ctx = currentRoom(socket, rooms);
+      if (!ctx) return reply({ ok: false, error: "You are not in a room." });
+      const player = ctx.room.players.get(ctx.playerId);
+      if (!player || player.role === role) return reply({ ok: true });
+
+      const error = rooms.setRole(ctx.room, ctx.playerId, role as PlayerRole);
+      if (error) return reply({ ok: false, error });
+
+      reply({ ok: true });
+      const text = role === "spectator" ? `${player.nickname} is now watching.` : `${player.nickname} joined the game.`;
+      io.to(ctx.room.code).emit("chat:message", systemMessage(text, "info"));
       broadcastRoom(io, rooms, ctx.room);
     }),
   );

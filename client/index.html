@@ -8,7 +8,16 @@
   <body>
     <header class="topbar">
       <span class="brand">dudl</span>
-      <span id="connection-status" class="status" data-state="connecting">Connecting…</span>
+      <div class="topbar-actions">
+        <button id="sound-toggle" type="button" class="icon-button sound-toggle" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+            <path class="sound-on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
+            <path class="sound-off" d="m16 9.5 5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <span id="connection-status" class="status" data-state="connecting">Connecting…</span>
+      </div>
     </header>
 
     <main class="container">
@@ -37,6 +46,7 @@
                 class="code-input"
               />
               <button id="join-button" type="button" class="button">Join</button>
+              <button id="watch-button" type="button" class="button ghost" title="Join as a spectator">Watch</button>
             </div>
           </div>
 
@@ -50,6 +60,23 @@
             No public rooms right now. Create one and set it to public in the room settings.
           </p>
         </section>
+
+        <section class="leaderboard" aria-labelledby="leaderboard-title">
+          <h2 id="leaderboard-title" class="section-title">Top players</h2>
+          <table id="leaderboard-table" class="leaderboard-table" hidden>
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Player</th>
+                <th scope="col" class="num" title="Games won">Wins</th>
+                <th scope="col" class="num" title="Games played">Games</th>
+                <th scope="col" class="num">Points</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-body"></tbody>
+          </table>
+          <p id="leaderboard-status" class="muted leaderboard-status">Loading…</p>
+        </section>
       </section>
 
       <section id="room-view" class="room" aria-labelledby="room-title" hidden>
@@ -59,6 +86,7 @@
             <h1 id="room-title" class="room-code"></h1>
           </div>
           <div class="row">
+            <button id="role-button" type="button" class="button ghost"></button>
             <button id="copy-link-button" type="button" class="button">Copy invite link</button>
             <button id="leave-button" type="button" class="button danger">Leave</button>
           </div>
@@ -71,6 +99,10 @@
           <aside class="card players-panel" aria-labelledby="players-title">
             <h2 id="players-title" class="section-title">Players <span id="player-count" class="muted"></span></h2>
             <ul id="player-list" class="player-list"></ul>
+            <div id="spectators" class="spectators" hidden>
+              <h3 class="section-title small">Watching <span id="spectator-count" class="muted"></span></h3>
+              <ul id="spectator-list" class="player-list spectator-list"></ul>
+            </div>
           </aside>
 
           <div class="board-panel">
