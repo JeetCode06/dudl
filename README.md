@@ -2,7 +2,7 @@
 
 A real-time multiplayer drawing and guessing game: one player draws a secret word, everyone else races to guess it in chat. Built for the GDSC NIT Calicut web development induction (Problem 5).
 
-**Play:** _link added after deployment_
+**Play:** https://dudl.satrajitmondal06.workers.dev (the server sleeps when idle, so the first visit can take up to a minute)
 
 ## Features
 
