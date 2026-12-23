@@ -147,11 +147,16 @@ Build log for dudl: what was done in each step, the decisions behind it, and pro
 
 ## Step 9: Deployment (2026-12-23)
 
-**What:** server on Render (Singapore), database on Neon, client on Cloudflare Pages.
+**What:** server on Render (Singapore), database on Neon, client on Cloudflare (Workers static assets).
 
 **Decisions**
 
 - **A long-running server is required.** Rooms live in memory and every player holds a WebSocket open, so serverless function hosts would need a rewrite. Render runs a normal Node process.
 - **Postgres outside the server.** Render's free disk is wiped on every restart, so the leaderboard lives in Neon.
 - **Client on a CDN, separate from the server.** The page loads instantly even while the free server is waking up, and shows a notice explaining the wait. An optional GitHub Actions job pings `/health` to keep the server awake during evaluation.
-- **Configuration as code:** `render.yaml` describes the server deployment; secrets (`DATABASE_URL`) are entered in the dashboard, never committed.
+- **Configuration as code:** `render.yaml` describes the server and `wrangler.jsonc` the client; secrets (`DATABASE_URL`) are entered in the dashboard, never committed. The public server URL is set in the build command in `wrangler.jsonc`, since it ends up in the browser bundle anyway.
+
+**Notes / problems**
+
+- The first client deploy showed "There is nothing here yet": the project had been created as a Cloudflare Worker, which needs a `wrangler.jsonc` saying which files to serve.
+- The server's `CLIENT_ORIGIN` was still the local address after the first deploy, so the live site could not connect until it was set to the deployed client URL.

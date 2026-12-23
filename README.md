@@ -95,7 +95,7 @@ Every Socket.IO event and HTTP endpoint, with payloads, is documented in [`docs/
 ## Deployment
 
 ```
-Browser ──HTTPS──▶ Cloudflare Pages (static client, global CDN)
+Browser ──HTTPS──▶ Cloudflare Workers static assets (client, global CDN)
    │
    └──WebSocket──▶ Render web service, Singapore (Node + Socket.IO)
                         │
@@ -106,7 +106,7 @@ Browser ──HTTPS──▶ Cloudflare Pages (static client, global CDN)
 | --- | --- | --- |
 | Server | [Render](https://render.com), free web service | Defined in [`render.yaml`](render.yaml): build `npm ci && npm run build -w server`, start `npm start -w server`, health check `/health`. Set `CLIENT_ORIGIN` and `DATABASE_URL` in the dashboard |
 | Database | [Neon](https://neon.com), free plan | Copy the connection string into Render's `DATABASE_URL`. Tables are created on first start |
-| Client | [Cloudflare Pages](https://pages.cloudflare.com) | Build `npm run build -w client`, output `client/dist`, variable `VITE_SERVER_URL` = the Render URL |
+| Client | [Cloudflare Workers](https://workers.cloudflare.com) (static assets, no server code) | Defined in [`wrangler.jsonc`](wrangler.jsonc): builds the client with `VITE_SERVER_URL` set to the Render URL and uploads `client/dist` |
 
 Node 22 is pinned for both builds in [`.nvmrc`](.nvmrc).
 
