@@ -46,7 +46,12 @@ export const PALETTE = [
 
 export const DEFAULT_COLOR = PALETTE[0].hex;
 
-export type DrawTool = "brush" | "eraser";
+/**
+ * "fill" is a flood fill: a stroke with exactly one point (where the fill
+ * starts) whose colour spreads to the connected area around it.
+ */
+export type DrawTool = "brush" | "eraser" | "fill";
+export const DRAW_TOOLS: readonly DrawTool[] = ["brush", "eraser", "fill"];
 
 export interface Stroke {
   id: string;

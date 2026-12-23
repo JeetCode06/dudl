@@ -37,6 +37,8 @@ export interface ServerToClientEvents {
   "draw:start": (stroke: Stroke) => void;
   "draw:points": (batch: StrokePoints) => void;
   "draw:clear": () => void;
+  /** Removes one stroke (undo). Sent to everyone, including the drawer. */
+  "draw:remove": (id: string) => void;
 
   /** Word choices or the chosen word, sent only to the current drawer. */
   "game:secret": (secret: GameSecret) => void;
@@ -61,6 +63,10 @@ export interface ClientToServerEvents {
   "draw:start": (stroke: Stroke) => void;
   "draw:points": (batch: StrokePoints) => void;
   "draw:clear": () => void;
+  /** Drawer only: undo their last stroke or fill. */
+  "draw:undo": () => void;
+  /** Drawer only: restore the last undone stroke. Arrives as draw:start for everyone. */
+  "draw:redo": () => void;
 
   /** Host only. */
   "game:start": (ack: (result: AckResult) => void) => void;

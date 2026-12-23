@@ -29,6 +29,7 @@ import {
   showLobby,
 } from "./views/lobby";
 import { bindRoom, hideRoom, renderRoom, setReconnecting, showRoom } from "./views/room";
+import { bindSave } from "./views/save";
 import { bindToolbar } from "./views/toolbar";
 
 interface Session {
@@ -42,8 +43,13 @@ interface Session {
 let session: Session | null = null;
 
 const board = new DrawingBoard(byId<HTMLCanvasElement>("board"));
-bindToolbar(board);
-syncBoardWithServer(board, socket);
+// Not named "history", which would hide the browser's window.history used below.
+const drawHistory = syncBoardWithServer(board, socket);
+bindToolbar(board, drawHistory);
+bindSave(board, () => ({
+  roomCode: session?.state.code ?? "",
+  word: session?.state.game.revealedWord ?? (session?.secret?.kind === "word" ? session.secret.word : null),
+}));
 
 function setRoomInUrl(code: string | null): void {
   const url = new URL(window.location.href);

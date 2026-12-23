@@ -1,6 +1,7 @@
 import {
   BRUSH_SIZES,
   CANVAS_HEIGHT,
+  DRAW_TOOLS,
   CANVAS_WIDTH,
   MAX_POINTS_PER_BATCH,
   STROKE_ID_PATTERN,
@@ -10,8 +11,6 @@ import {
   type StrokePoints,
 } from "@dudl/shared";
 import { getField } from "./payload";
-
-const TOOLS: readonly DrawTool[] = ["brush", "eraser"];
 
 function parseStrokeId(value: unknown): string | null {
   return typeof value === "string" && STROKE_ID_PATTERN.test(value) ? value : null;
@@ -44,7 +43,8 @@ export function parseStroke(payload: unknown): Stroke | null {
   const points = parsePoints(getField(payload, "points"), MAX_POINTS_PER_BATCH);
 
   if (!id || !points) return null;
-  if (!TOOLS.includes(tool as DrawTool)) return null;
+  if (!DRAW_TOOLS.includes(tool as DrawTool)) return null;
+  if (tool === "fill" && points.length !== 2) return null; // a fill is a single point
   if (!isHexColor(color)) return null;
   if (!BRUSH_SIZES.includes(size as (typeof BRUSH_SIZES)[number])) return null;
 

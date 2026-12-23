@@ -8,7 +8,7 @@ import {
   type Stroke,
 } from "@dudl/shared";
 import { createId } from "../id";
-import { clearSurface, drawStroke } from "./renderer";
+import { clearSurface, drawStroke, renderToPng } from "./renderer";
 
 export interface ToolSettings {
   tool: DrawTool;
@@ -36,6 +36,7 @@ export class DrawingBoard {
   private strokes: Stroke[] = [];
   private readonly byId = new Map<string, Stroke>();
   private listener: BoardListener | null = null;
+  private readonly changeListeners = new Set<() => void>();
   private active: { stroke: Stroke; pointerId: number } | null = null;
   private settings: ToolSettings = { tool: "brush", color: DEFAULT_COLOR, size: DEFAULT_BRUSH_SIZE };
   private enabled = true;
@@ -50,12 +51,22 @@ export class DrawingBoard {
     canvas.addEventListener("pointerup", this.handlePointerEnd);
     canvas.addEventListener("pointercancel", this.handlePointerEnd);
 
+    canvas.dataset.tool = this.settings.tool;
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
   }
 
   setListener(listener: BoardListener | null): void {
     this.listener = listener;
+  }
+
+  /** Called whenever the drawing or the enabled state changes (e.g. to update undo buttons). */
+  onChange(callback: () => void): void {
+    this.changeListeners.add(callback);
+  }
+
+  private changed(): void {
+    for (const callback of this.changeListeners) callback();
   }
 
   // Settings
@@ -66,6 +77,7 @@ export class DrawingBoard {
 
   setTool(tool: DrawTool): void {
     this.settings = { ...this.settings, tool };
+    this.canvas.dataset.tool = tool;
   }
 
   setColor(color: string): void {
@@ -80,6 +92,11 @@ export class DrawingBoard {
     this.enabled = enabled;
     this.canvas.dataset.enabled = String(enabled);
     if (!enabled) this.finishActiveStroke();
+    this.changed();
+  }
+
+  get isEnabled(): boolean {
+    return this.enabled;
   }
 
   // Drawing state
@@ -88,12 +105,23 @@ export class DrawingBoard {
     return this.strokes;
   }
 
+  /** Ends a stroke in progress (e.g. before an undo). */
+  endStroke(): void {
+    this.finishActiveStroke();
+  }
+
+  /** The drawing as a 1600×1200 PNG, independent of the screen size. */
+  exportPng(): Promise<Blob> {
+    return renderToPng(this.strokes);
+  }
+
   /** Clears the canvas without notifying the listener (used for remote clears and resets). */
   clear(): void {
     this.finishActiveStroke();
     this.strokes = [];
     this.byId.clear();
     this.redraw();
+    this.changed();
   }
 
   /** Clears the canvas as a user action and notifies the listener. */
@@ -109,6 +137,19 @@ export class DrawingBoard {
     this.byId.clear();
     for (const stroke of this.strokes) this.byId.set(stroke.id, stroke);
     this.redraw();
+    this.changed();
+  }
+
+  /** Removes a stroke (undo) and repaints. Returns the removed stroke, if it existed. */
+  removeStroke(id: string): Stroke | undefined {
+    const stroke = this.byId.get(id);
+    if (!stroke) return undefined;
+    if (this.active?.stroke.id === id) this.active = null;
+    this.byId.delete(id);
+    this.strokes = this.strokes.filter((s) => s.id !== id);
+    this.redraw();
+    this.changed();
+    return stroke;
   }
 
   // Remote updates
@@ -119,6 +160,7 @@ export class DrawingBoard {
     this.strokes.push(copy);
     this.byId.set(copy.id, copy);
     drawStroke(this.ctx, copy);
+    this.changed();
   }
 
   applyRemotePoints(id: string, points: readonly number[]): void {
@@ -179,6 +221,10 @@ export class DrawingBoard {
     }
 
     const [x, y] = this.toLogical(event);
+    if (this.settings.tool === "fill") {
+      this.addFill(x, y);
+      return;
+    }
     this.startStroke(x, y, event.pointerId);
   };
 
@@ -204,6 +250,17 @@ export class DrawingBoard {
 
   // Stroke lifecycle
 
+  /** A fill is a complete one-point stroke: it is drawn and sent straight away. */
+  private addFill(x: number, y: number): void {
+    const { color, size } = this.settings;
+    const fill: Stroke = { id: createId(), tool: "fill", color, size, points: [x, y] };
+    this.strokes.push(fill);
+    this.byId.set(fill.id, fill);
+    drawStroke(this.ctx, fill);
+    this.listener?.onStrokeStart({ ...fill, points: [x, y] });
+    this.changed();
+  }
+
   private startStroke(x: number, y: number, pointerId: number): void {
     const { tool, color, size } = this.settings;
     const stroke: Stroke = { id: createId(), tool, color, size, points: [x, y] };
@@ -212,6 +269,7 @@ export class DrawingBoard {
     this.active = { stroke, pointerId };
     drawStroke(this.ctx, stroke);
     this.listener?.onStrokeStart({ ...stroke, points: [x, y] });
+    this.changed();
   }
 
   private addPoint(x: number, y: number): void {
