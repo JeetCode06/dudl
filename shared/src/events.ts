@@ -1,6 +1,6 @@
 import type { ChatMessage } from "./chat";
 import type { Stroke } from "./drawing";
-import type { EditableSettings, GameSecret, PublicRoomSummary } from "./game";
+import type { EditableSettings, GameSecret, PublicRoomSummary, Reaction } from "./game";
 import type { AckResult, PlayerRole, RoomState } from "./types";
 
 /**
@@ -80,6 +80,8 @@ export interface ClientToServerEvents {
   "game:chooseWord": (index: number) => void;
   /** Host only, after the game has ended. */
   "game:returnToLobby": () => void;
+  /** Rate the current drawing (anyone but the drawer, while drawing or on the reveal). null takes the rating back. */
+  "game:react": (reaction: Reaction | null) => void;
   /** Host only, while no game is running. Unknown or invalid values are ignored. */
   "game:updateSettings": (settings: Partial<EditableSettings>) => void;
   /** Host only, while no game is running. Comma- or newline-separated words; empty text clears the list. */

@@ -43,6 +43,15 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, rooms: 
   );
 
   socket.on(
+    "game:react",
+    safe("game:react", (reaction: unknown) => {
+      if (reaction !== "like" && reaction !== "dislike" && reaction !== null) return;
+      const ctx = currentRoom(socket, rooms);
+      if (ctx && ctx.room.game.react(ctx.playerId, reaction)) broadcastRoom(io, rooms, ctx.room);
+    }),
+  );
+
+  socket.on(
     "game:updateSettings",
     safe("game:updateSettings", (payload: unknown) => {
       const ctx = currentRoom(socket, rooms);

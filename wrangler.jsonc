@@ -1,16 +1,28 @@
-// Cloudflare Workers deployment of the client (static files only, no server code).
+// Cloudflare Workers deployment of the client.
 // Workers Builds runs `npx wrangler deploy`, which runs the build below and
 // uploads client/dist. The worker name must match the one in the dashboard.
-// VITE_SERVER_URL is public (it ends up in the browser bundle), so it can live here.
+// VITE_SERVER_URL and SERVER_URL are public (the first ends up in the browser
+// bundle), so they can live here.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "dudl",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "build": {
     "command": "VITE_SERVER_URL=https://dudl-server.onrender.com npm run build -w client"
   },
   "assets": {
     "directory": "./client/dist",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application"
+  },
+  "vars": {
+    "SERVER_URL": "https://dudl-server.onrender.com"
+  },
+  // Every 10 minutes from 01:00 to 19:59 UTC (06:30 to 01:29 in India), so the
+  // server stays awake for about 19 hours a day: roughly 590 of Render's 750
+  // free hours a month. Overnight it sleeps and wakes on the first visit.
+  "triggers": {
+    "crons": ["*/10 1-19 * * *"]
   }
 }

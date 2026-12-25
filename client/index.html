@@ -145,6 +145,14 @@
                   <path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14" />
                 </svg>
               </button>
+              <div id="reactions" class="board-reactions" role="group" aria-label="Rate this drawing" hidden>
+                <button id="react-like" type="button" class="reaction" data-reaction="like" aria-pressed="false">
+                  <span aria-hidden="true">👍</span><span class="reaction-count">0</span>
+                </button>
+                <button id="react-dislike" type="button" class="reaction" data-reaction="dislike" aria-pressed="false">
+                  <span aria-hidden="true">👎</span><span class="reaction-count">0</span>
+                </button>
+              </div>
               <div id="board-overlay" class="board-overlay" hidden>
                 <div id="overlay-content" class="overlay-content"></div>
               </div>

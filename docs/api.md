@@ -49,6 +49,7 @@ Coordinates are in a fixed 800 × 600 logical space, so every screen size draws 
 | `game:updateSettings` | `Partial<{ rounds, drawTimeSec, hints, wordSource, difficulty, isPublic }>` | – | host | Lobby only; values must come from the option lists in `shared/src/game.ts` |
 | `game:setCustomWords` | `text` (comma- or newline-separated) | `{ count, invalid }` | host | Lobby only; empty text clears the list |
 | `game:returnToLobby` | – | – | host | After game over |
+| `game:react` | `"like"`, `"dislike"` or `null` | – | anyone but the drawer | Rates the current drawing while it is drawn or on the reveal; `null` takes the rating back. One rating per person per turn |
 
 ### Chat
 
@@ -92,6 +93,7 @@ Coordinates are in a fixed 800 × 600 logical space, so every screen size draws 
     wordMask: string | null;        // "_ _ _" with spaces, hyphens and hint letters shown
     revealedWord: string | null;    // reveal phase only
     guessedIds: string[];
+    reactions: { likes, dislikes } | null; // drawing and reveal only
     turnScores, standings;          // reveal / game over only
     settings, customWordCount;
     phaseEndsIn: number | null;     // ms left when sent (relative, so client clocks don't matter)

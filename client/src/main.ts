@@ -24,6 +24,7 @@ import { trackViewport } from "./viewport";
 import { clearSeat, loadNickname, loadSeat, saveNickname, saveSeat, type SavedSeat } from "./storage";
 import { appendChatMessage, bindChat, clearChat, updateChatInput } from "./views/chat";
 import { setConnectionState } from "./views/connection";
+import { bindReactions } from "./views/reactions";
 import { bindGame, onCountdownSecond, renderGame, resetGameView, setGameError } from "./views/game";
 import { bindLeaderboard, loadLeaderboard } from "./views/leaderboard";
 import {
@@ -74,6 +75,7 @@ soundToggle.addEventListener("click", () => {
 renderSoundToggle();
 unlockAudioOnFirstGesture();
 trackViewport();
+bindReactions((reaction) => socket.emit("game:react", reaction));
 onCountdownSecond((seconds) => {
   const cue = cueForSecond(session?.state ?? null, seconds);
   if (cue) playSound(cue);

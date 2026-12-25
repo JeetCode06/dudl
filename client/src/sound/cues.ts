@@ -20,6 +20,8 @@ export function cuesForStateChange(prev: RoomState | null, next: RoomState, self
     if (after.phase === "drawing") cues.push("turnStart");
     if (after.phase === "reveal") cues.push("turnEnd");
     if (after.phase === "gameOver") cues.push("gameOver");
+  } else if (after.drawerId === selfId && (after.reactions?.likes ?? 0) > (before.reactions?.likes ?? 0)) {
+    cues.push("liked");
   }
   return cues;
 }

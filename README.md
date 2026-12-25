@@ -12,6 +12,7 @@ A real-time multiplayer drawing and guessing game: one player draws a secret wor
 - **Guessing chat:** correct guesses are hidden and announced, near misses get a private "close!" hint, and players who already know the word can only talk to each other.
 - **Scoring:** earlier guesses earn more; the drawer earns a share based on how many guessed. See [`docs/scoring.md`](docs/scoring.md).
 - **Settings:** the host picks rounds, draw time, hints, word difficulty (start easy, medium or hard; words get harder every round) and the word list (built-in, their own custom words, or both).
+- **Ratings:** everyone but the drawer can give the drawing a 👍 or 👎 while it is drawn and on the reveal. The drawer sees the counts live, with a soft chime for each like.
 - **Results:** a podium and final standings, then play again. Every completed game counts towards the all-time **leaderboard** on the home screen.
 - **Spectators:** watch any room, even a full one. Spectators never learn the word and can switch to playing at any time.
 
@@ -116,9 +117,9 @@ Browser ──HTTPS──▶ playdudl.me: Cloudflare Workers static assets (clie
 | --- | --- | --- |
 | Server | [Render](https://render.com), free web service | Defined in [`render.yaml`](render.yaml): build `npm ci && npm run build -w server`, start `npm start -w server`, health check `/health`. Set `CLIENT_ORIGIN` and `DATABASE_URL` in the dashboard |
 | Database | [Neon](https://neon.com), free plan | Copy the connection string into Render's `DATABASE_URL`. Tables are created on first start |
-| Client | [Cloudflare Workers](https://workers.cloudflare.com) (static assets, no server code) | Defined in [`wrangler.jsonc`](wrangler.jsonc): builds the client with `VITE_SERVER_URL` set to the Render URL and uploads `client/dist` |
+| Client | [Cloudflare Workers](https://workers.cloudflare.com) (static assets plus a small script) | Defined in [`wrangler.jsonc`](wrangler.jsonc): builds the client with `VITE_SERVER_URL` set to the Render URL and uploads `client/dist`. [`worker/index.ts`](worker/index.ts) serves the files and runs the keep-awake ping |
 | Domain | `playdudl.me` (Namecheap, via the GitHub Student Pack) | DNS on Cloudflare; the domain and `www` are attached to the Worker. Both are listed in the server's `CLIENT_ORIGIN` |
 
 Node 22 is pinned for both builds in [`.nvmrc`](.nvmrc).
 
-Render's free plan stops the server after 15 minutes without traffic; the next visit waits about a minute while it starts, and the page explains this. An uptime monitor that requests `/health` every 10 minutes keeps it awake. Restarting the server ends any games in progress; the leaderboard is kept in the database.
+Render's free plan stops the server after 15 minutes without traffic; the next visit waits about a minute while it starts, and the page explains this. To avoid that, the Worker has a cron trigger that requests `/health` every 10 minutes from 06:30 to 01:30 India time (about 590 of Render's 750 free hours a month); overnight the server sleeps. Restarting the server ends any games in progress; the leaderboard is kept in the database.

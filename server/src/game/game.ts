@@ -10,6 +10,8 @@ import {
   type GameSecret,
   type GameSettings,
   type GameState,
+  type Reaction,
+  type ReactionCounts,
   type Standing,
   type TurnEndReason,
   type TurnScore,
@@ -75,6 +77,8 @@ export class Game {
   private word: string | null = null;
   /** Points earned by each player who guessed this turn, in guess order. */
   private readonly guesses = new Map<string, number>();
+  /** Ratings of this turn's drawing, by player. */
+  private readonly reactions = new Map<string, Reaction>();
   private lastTurn: { word: string | null; reason: TurnEndReason; scores: TurnScore[] } | null = null;
   private readonly usedWords = new Set<string>();
   private customWords: string[] = [];
@@ -150,6 +154,7 @@ export class Game {
       revealedWord: revealing ? (this.lastTurn?.word ?? null) : null,
       turnEndReason: revealing ? (this.lastTurn?.reason ?? null) : null,
       guessedIds: showGuesses ? [...this.guesses.keys()] : [],
+      reactions: showGuesses ? this.reactionCounts() : null,
       turnScores: revealing ? (this.lastTurn?.scores ?? null) : null,
       standings: this.phase === "gameOver" ? this.standings : null,
       gameOverReason: this.phase === "gameOver" ? this.gameOverReason : null,
@@ -235,6 +240,20 @@ export class Game {
     return { kind: "wrong" };
   }
 
+  /**
+   * Rates the current drawing. Anyone in the room except the drawer can rate,
+   * while it is being drawn or on the reveal; null takes the rating back.
+   * Returns true if anything changed.
+   */
+  react(playerId: string, reaction: Reaction | null): boolean {
+    if (this.phase !== "drawing" && this.phase !== "reveal") return false;
+    if (playerId === this.drawerId || !this.players.has(playerId)) return false;
+    if ((this.reactions.get(playerId) ?? null) === reaction) return false;
+    if (reaction === null) this.reactions.delete(playerId);
+    else this.reactions.set(playerId, reaction);
+    return true;
+  }
+
   returnToLobby(): boolean {
     if (this.phase !== "gameOver") return false;
     this.clearTimer();
@@ -273,6 +292,7 @@ export class Game {
    */
   playerLeft(playerId: string): void {
     this.queue = this.queue.filter((id) => id !== playerId);
+    if (!this.players.has(playerId)) this.reactions.delete(playerId);
     if (!this.isRunning) return;
 
     if (this.participants().length < MIN_PLAYERS_TO_START) {
@@ -353,6 +373,7 @@ export class Game {
     this.word = null;
     this.lastTurn = null;
     this.guesses.clear();
+    this.reactions.clear();
     this.choices = this.dealChoices();
 
     this.setPhase("choosing", this.settings.chooseTimeSec, () => {
@@ -429,6 +450,12 @@ export class Game {
       }, interval);
     };
     scheduleNext();
+  }
+
+  private reactionCounts(): ReactionCounts {
+    let likes = 0;
+    for (const reaction of this.reactions.values()) if (reaction === "like") likes++;
+    return { likes, dislikes: this.reactions.size - likes };
   }
 
   /** True when every connected guesser has guessed. Disconnected players are not waited for. */

@@ -203,3 +203,10 @@ Build log for dudl: what was done in each step, the decisions behind it, and pro
 - **Words:** the built-in list is now split into three lists: 152 easy (single objects anyone can draw), 188 medium (less obvious things, places and actions) and 130 new hard words (ideas, events and sayings such as "black hole", "brain freeze", "all-nighter" and "spill the beans").
 - Difficulty applies to built-in words only. In a custom-only game the setting is hidden; in a mixed game the custom words are added to the built-in words of the round's level.
 - Scoring is unchanged.
+
+---
+
+## Keep-awake ping and drawing ratings (2026-12-25)
+
+- **Keep-awake:** Render's free server sleeps after 15 idle minutes, and the next visitor waited about a minute. The Cloudflare Worker that serves the site now also has a small script (`worker/index.ts`) with a cron trigger that requests `/health` every 10 minutes from 06:30 to 01:30 India time. That keeps the server awake for about 19 hours a day, using roughly 590 of Render's 750 free hours a month; overnight it sleeps and the existing "waking up" notice covers the first visit. No extra account or service is needed. Tested locally with `wrangler dev --test-scheduled`.
+- **Ratings:** while a drawing is being drawn and on the reveal, everyone except the drawer can give it a 👍 or 👎 (one rating each, which they can change or take back). The counts sit in the corner of the board for everyone and stay visible above the reveal screen. The drawer's buttons are read-only and play a soft chime for each new like. The server keeps the ratings per turn (`game:react`, validated, rate-limited with the other game events) and clears them when the next turn starts; someone who leaves takes their rating with them. Ratings don't affect scores.

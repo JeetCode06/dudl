@@ -19,6 +19,7 @@ import {
 import { byId, createEl } from "../dom";
 import { createAvatar } from "./avatar";
 import { Countdown } from "./countdown";
+import { renderReactions } from "./reactions";
 
 export interface GameHandlers {
   onStart(): void;
@@ -101,6 +102,7 @@ export function renderGame(state: RoomState, selfId: string, secret: GameSecret 
 
   // Tools are visible only to the drawer while drawing.
   toolbar.dataset.hidden = String(!(isDrawer && game.phase === "drawing"));
+  renderReactions(state, selfId);
 
   // Overlay: rebuilt only when what it shows has changed, so open dropdowns and
   // focused buttons are not replaced by unrelated updates (e.g. a score change).

@@ -881,3 +881,77 @@ describe("word difficulty", () => {
     }
   });
 });
+
+describe("drawing reactions", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"] }));
+  afterEach(() => mock.timers.reset());
+
+  /** Alice draws first; returns the game in the drawing phase. */
+  function drawing(ids = ["alice", "bob", "cara"]) {
+    const ctx = setup(ids);
+    ctx.game.start();
+    ctx.game.chooseWord("alice", 0);
+    return ctx;
+  }
+
+  test("guessers can rate the drawing, and change or take back their rating", () => {
+    const { game } = drawing();
+    assert.deepEqual(game.toState().reactions, { likes: 0, dislikes: 0 });
+    assert.equal(game.react("bob", "like"), true);
+    assert.equal(game.react("cara", "dislike"), true);
+    assert.deepEqual(game.toState().reactions, { likes: 1, dislikes: 1 });
+
+    assert.equal(game.react("bob", "like"), false, "the same rating twice changes nothing");
+    assert.equal(game.react("cara", "like"), true);
+    assert.deepEqual(game.toState().reactions, { likes: 2, dislikes: 0 });
+    assert.equal(game.react("bob", null), true);
+    assert.deepEqual(game.toState().reactions, { likes: 1, dislikes: 0 });
+  });
+
+  test("the drawer cannot rate their own drawing", () => {
+    const { game } = drawing();
+    assert.equal(game.react("alice", "like"), false);
+    assert.deepEqual(game.toState().reactions, { likes: 0, dislikes: 0 });
+  });
+
+  test("spectators can rate; people not in the room cannot", () => {
+    const { game, players } = drawing();
+    players.set("sam", player("sam", "spectator"));
+    assert.equal(game.react("sam", "like"), true);
+    assert.equal(game.react("stranger", "like"), false);
+    assert.deepEqual(game.toState().reactions, { likes: 1, dislikes: 0 });
+  });
+
+  test("ratings stay open on the reveal and start fresh next turn", () => {
+    const { game } = drawing();
+    game.react("bob", "like");
+    mock.timers.tick(drawTimeSec * SEC);
+    assert.equal(game.toState().phase, "reveal");
+    assert.deepEqual(game.toState().reactions, { likes: 1, dislikes: 0 });
+    assert.equal(game.react("cara", "like"), true);
+
+    mock.timers.tick(revealTimeSec * SEC);
+    assert.equal(game.toState().phase, "choosing");
+    assert.equal(game.toState().reactions, null, "hidden while the next drawer chooses");
+    assert.equal(game.react("bob", "like"), false, "nothing to rate yet");
+    game.chooseWord(game.toState().drawerId!, 0);
+    assert.deepEqual(game.toState().reactions, { likes: 0, dislikes: 0 });
+  });
+
+  test("no ratings in the lobby or before the word is chosen", () => {
+    const { game } = setup(["alice", "bob"]);
+    assert.equal(game.react("bob", "like"), false);
+    assert.equal(game.toState().reactions, null);
+    game.start();
+    assert.equal(game.react("bob", "like"), false);
+  });
+
+  test("a player who leaves takes their rating with them", () => {
+    const { game, players } = drawing();
+    game.react("bob", "like");
+    game.react("cara", "dislike");
+    players.delete("cara");
+    game.playerLeft("cara");
+    assert.deepEqual(game.toState().reactions, { likes: 1, dislikes: 0 });
+  });
+});

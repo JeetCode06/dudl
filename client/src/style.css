@@ -487,6 +487,66 @@ input:focus-visible {
   background: rgb(255 255 255 / 0.9);
 }
 
+/* Ratings of the current drawing, above the reveal overlay so people can still rate after seeing the word. */
+.board-reactions {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  z-index: 3;
+  display: flex;
+  gap: 0.35rem;
+}
+
+.reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.6rem;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 2px 0 var(--ink);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.reaction:hover:not(:disabled) {
+  background: var(--surface-tint);
+}
+
+.reaction[data-reaction="like"][aria-pressed="true"] {
+  background: #c9f3dc;
+}
+
+.reaction[data-reaction="dislike"][aria-pressed="true"] {
+  background: #ffd0d6;
+}
+
+/* The drawer sees the counts but cannot rate their own drawing. */
+.reaction:disabled {
+  cursor: default;
+  box-shadow: none;
+}
+
+.reaction-count {
+  min-width: 1ch;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reaction.bump {
+    animation: reaction-bump 0.35s ease-out;
+  }
+}
+
+@keyframes reaction-bump {
+  40% {
+    transform: scale(1.2);
+  }
+}
+
 /* Game bar */
 
 .game-bar {
@@ -2093,5 +2153,19 @@ input:focus-visible {
   .toolbar .toolbar-group,
   .toolbar .sizes {
     gap: 0.2rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .board-reactions {
+    right: 0.35rem;
+    bottom: 0.35rem;
+    gap: 0.25rem;
+  }
+
+  .reaction {
+    padding: 0.1rem 0.45rem;
+    border-width: 2px;
+    font-size: 0.85rem;
   }
 }

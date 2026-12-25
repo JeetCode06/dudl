@@ -12,7 +12,8 @@ export type SoundName =
   | "correctSelf"
   | "correctOther"
   | "turnEnd"
-  | "gameOver";
+  | "gameOver"
+  | "liked";
 
 interface Note {
   /** Frequency in Hz. */
@@ -57,6 +58,10 @@ const SOUNDS: Record<SoundName, Note[]> = {
   correctOther: [
     { freq: A5, at: 0, len: 0.08, gain: 0.1 },
     { freq: E6, at: 0.07, len: 0.12, gain: 0.08 },
+  ],
+  liked: [
+    { freq: G5, at: 0, len: 0.06, type: "sine", gain: 0.12 },
+    { freq: C6, at: 0.05, len: 0.1, type: "sine", gain: 0.1 },
   ],
   turnEnd: [
     { freq: E5, at: 0, len: 0.12 },

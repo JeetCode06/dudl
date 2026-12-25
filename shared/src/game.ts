@@ -98,6 +98,8 @@ export interface GameState {
   turnEndReason: TurnEndReason | null;
   /** Players who have guessed the word this turn, in the order they guessed. */
   guessedIds: string[];
+  /** Ratings of the current drawing (drawing and reveal phases only). */
+  reactions: ReactionCounts | null;
   /** Points earned in the turn that just ended (reveal phase only), highest first. */
   turnScores: TurnScore[] | null;
   /** Final results (game over phase only). */
@@ -110,6 +112,14 @@ export interface GameState {
   phaseEndsIn: number | null;
   /** Total length of the current phase in milliseconds. */
   phaseDuration: number | null;
+}
+
+/** A rating of the current drawing. */
+export type Reaction = "like" | "dislike";
+
+export interface ReactionCounts {
+  likes: number;
+  dislikes: number;
 }
 
 /** A public room as listed on the home screen. */
